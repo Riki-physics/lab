@@ -1,0 +1,1863 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音の速さを測ろう</title>
+<link rel="icon" href="data:,">
+<style>
+  /* ---------- 共通デザイン（202611 版の計測ツール） ---------- */
+  :root {
+    --bg: #faf9f5;
+    --surface: #ffffff;
+    --surface-2: #f4f3ee;
+    --ink: #141413;
+    --ink-2: #3d3d3a;
+    --muted: #73726c;
+    --line: #e8e6dc;
+    --line-strong: #d6d3c7;
+    --accent: #d97757;
+    --accent-ink: #a8502f;
+    --accent-soft: #f7ebe4;
+    --ok: #3f7d4e;
+    --warn: #b4541f;
+    --radius: 14px;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", Georgia, serif;
+    --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+    --col-a: #3b6fb6;
+    --col-b: #d1495b;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-feature-settings: "palt";
+    line-height: 1.6;
+  }
+  .page { max-width: 1040px; margin: 0 auto; padding: 24px 14px 64px; }
+
+  .hero { margin-bottom: 18px; }
+  .eyebrow {
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    color: var(--accent-ink);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .hero h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    line-height: 1.3;
+    margin: 0 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .lede { margin: 0 0 12px; color: var(--ink-2); max-width: 46em; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 16px 20px;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 1.02rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+  }
+  .card-title .step {
+    font-family: var(--serif);
+    font-size: 0.82rem;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 1px 10px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) {
+    .grid-3 { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn {
+    appearance: none;
+    font: inherit;
+    font-size: 0.98rem;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    min-height: 44px;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2b2b29; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.accent:hover:not(:disabled) { background: #c96a4b; }
+  .btn.ghost { background: transparent; }
+  .btn.big { font-size: 1.15rem; padding: 14px 28px; }
+  .btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.slot-a { border-color: var(--col-a); color: var(--col-a); }
+  .btn.slot-b { border-color: var(--col-b); color: var(--col-b); }
+  .btn.sm { font-size: 0.9rem; padding: 7px 12px; min-width: 44px; }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.92rem;
+    color: var(--ink-2);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 5px 14px;
+  }
+  .status::before {
+    content: "";
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .status.live::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .status.done::before { background: var(--ok); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  .stat {
+    background: var(--surface-2);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+  .stat-value {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .stat-value small { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .stat-value .pre { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-right: 4px; }
+  .stat.big-f .stat-value { font-size: clamp(2.2rem, 9vw, 3.2rem); font-family: var(--serif); }
+
+  .chart { width: 100%; height: 300px; display: block; touch-action: pan-y; }
+  @media (max-width: 520px) { .chart { height: 250px; } }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--surface); }
+  .chart-info { font-size: 0.88rem; color: var(--muted); margin-top: 8px; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+
+  .note { font-size: 0.88rem; color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+  .howto { margin: 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.94rem; line-height: 1.8; }
+
+  .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
+
+  input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .seg { display: inline-flex; flex-wrap: wrap; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg label { display: inline-flex; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label > span {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; white-space: nowrap;
+    padding: 0 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer;
+  }
+  .seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); }
+
+  table.data { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.data th { background: var(--surface-2); color: var(--ink-2); font-weight: 600; }
+  table.data td:first-child, table.data th:first-child { text-align: left; }
+  table.data tbody tr:last-child td { border-bottom: none; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+
+  .export .btn { font-size: 0.92rem; padding: 9px 14px; }
+  .export-msg { font-size: 0.88rem; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
+  .export-msg.ok { color: var(--ok); }
+  .export-msg.err { color: var(--warn); }
+
+  .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
+
+  /* ---------- このツール専用（音の速さ） ---------- */
+  .hidden { display: none !important; }
+  body[data-mode="echo"] .only-two, body[data-mode="two"] .only-echo { display: none !important; }
+  .status.err::before { background: var(--warn); }
+  .btn.big { font-size: 1.15rem; padding: 14px 28px; }
+  .btn.sm { font-size: 0.9rem; padding: 7px 12px; min-width: 44px; }
+  .alert {
+    margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+    background: #fbefe8; color: var(--warn); font-size: 0.92rem; line-height: 1.7;
+    border: 1px solid #efcdb9;
+  }
+  .lvl { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted); flex: 1 1 140px; max-width: 240px; }
+  .lvl-bar { flex: 1; height: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lvl-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e9b9a3, var(--accent)); }
+  .diagram { width: 100%; max-width: 580px; height: auto; display: block; margin: 2px auto 12px; }
+  .diagram text { font-family: var(--sans); }
+  .diagram .sym { font-family: "Times New Roman", Times, serif; font-style: italic; }
+  .fields { display: flex; flex-wrap: wrap; gap: 12px 14px; margin-bottom: 14px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > label, .field > .lbl { font-size: 0.86rem; color: var(--ink-2); font-weight: 600; }
+  .field input[type="text"] {
+    font: inherit; font-size: 1.15rem; font-weight: 700; width: 7em; min-height: 44px;
+    padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; color: var(--ink);
+    font-variant-numeric: tabular-nums; text-align: right;
+  }
+  .field input.own { background: var(--accent-soft); border-color: var(--accent); }
+  .field .unit { font-size: 0.86rem; color: var(--muted); }
+  .big-result { font-family: var(--serif); font-size: clamp(2.1rem, 9vw, 3.1rem); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; margin: 2px 0; }
+  .big-result small { font-size: 0.45em; color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .formula { font-family: var(--serif); color: var(--ink-2); font-size: 1rem; font-variant-numeric: tabular-nums; min-height: 1.5em; }
+  .result-sub { font-size: 0.92rem; color: var(--ink-2); min-height: 1.4em; }
+  .res-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .res-grid { grid-template-columns: minmax(0, 1fr); } }
+  .hints { margin: 12px 0 0; padding: 10px 14px 10px 2em; color: var(--warn); background: #fbf1ea; border-radius: 10px; font-size: 0.92rem; line-height: 1.7; }
+  .hints:empty { display: none; }
+  .legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 0.86rem; color: var(--ink-2); margin: 8px 0 0; }
+  .legend b { display: inline-block; width: 16px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+  .zooms { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+  @media (max-width: 760px) { .zooms { grid-template-columns: minmax(0, 1fr); } }
+  .zoom-head { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+  .zoom-head .dot { width: 22px; height: 22px; border-radius: 50%; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; }
+  .nudge { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .nudge .pos { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-size: 0.92rem; color: var(--ink-2); }
+  .chart.over { height: 190px; }
+  .chart.zoom { height: 210px; touch-action: pan-y; }
+  .ctrl-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 12px; }
+  .ctrl-row .lbl { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+  .tips { margin: 0; padding-left: 1.2em; color: var(--ink-2); font-size: 0.93rem; line-height: 1.8; }
+  .tips b { color: var(--ink); }
+  .ruleline { font-size: 0.92rem; color: var(--ink-2); background: var(--surface-2); border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; line-height: 1.7; }
+  /* 表計算ソフト風の記録表 */
+  .sheet-wrap { overflow: auto; border: 1px solid var(--line-strong); border-radius: 8px; max-height: 420px; background: var(--surface); }
+  table.sheet { border-collapse: collapse; font-size: 0.93rem; font-variant-numeric: tabular-nums; min-width: 100%; }
+  table.sheet th, table.sheet td { border: 1px solid var(--line-strong); padding: 0; height: 44px; }
+  table.sheet tr:first-child > * { border-top: 0; }
+  table.sheet tr > :first-child { border-left: 0; }
+  table.sheet tr > :last-child { border-right: 0; }
+  table.sheet thead th { background: var(--surface-2); font-weight: 600; color: var(--ink-2); padding: 4px 10px; position: sticky; top: 0; z-index: 1; white-space: nowrap; font-size: 0.86rem; height: 34px; }
+  table.sheet tbody th { background: var(--surface-2); color: var(--muted); font-weight: 500; width: 2.6em; min-width: 2.6em; text-align: center; font-size: 0.82rem; }
+  table.sheet td input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; width: 100%; min-width: 4.6em; height: 43px; padding: 0 8px; text-align: right; color: var(--ink); border-radius: 0; }
+  table.sheet td.txt input { text-align: left; min-width: 6em; }
+  table.sheet td:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; background: #fffaf6; }
+  table.sheet td.ro { background: #fbfaf6; text-align: right; padding: 0 10px; font-weight: 700; white-space: nowrap; min-width: 5em; }
+  .avg { margin-top: 12px; font-size: 1rem; line-height: 1.7; }
+  .avg b { font-family: var(--serif); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  details.more > summary { cursor: pointer; font-weight: 700; font-size: 1.02rem; list-style: none; display: flex; gap: 10px; align-items: center; min-height: 44px; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary::after { content: "＋ 開く"; margin-left: auto; font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+  details.more[open] > summary::after { content: "− 閉じる"; }
+  details.more[open] > summary { margin-bottom: 12px; }
+  .pill { font-family: var(--serif); font-size: .82rem; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; padding: 1px 10px; font-weight: 600; white-space: nowrap; }
+  .hint h3 { font-size: 0.95rem; margin: 14px 0 4px; }
+  .hint h3:first-child { margin-top: 0; }
+  .hint ul { margin: 0; padding-left: 1.3em; font-size: 0.92rem; color: var(--ink-2); line-height: 1.8; }
+</style>
+</head>
+<body data-mode="echo">
+  <main class="page">
+    <header class="hero">
+      <div class="eyebrow">スマホ実験 · マイク · 中学1年</div>
+      <h1>音の速さを測ろう</h1>
+      <p class="lede">手をたたいた音をスマホで録音し，波形から「音が届くまでの時間」を 1000 分の 1 秒まで読み取ります。ストップウォッチとちがって，人が押すまでの反応のおくれが入りません。</p>
+    </header>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">1</span>測り方をえらぶ</h2>
+      <div class="seg" role="radiogroup" aria-label="測り方">
+        <label><input type="radio" name="mode" value="echo" id="modeEcho" checked><span>反響（やまびこ）</span></label>
+        <label><input type="radio" name="mode" value="two" id="modeTwo"><span>2 台で測る</span></label>
+      </div>
+
+      <div class="only-echo" style="margin-top:14px">
+        <svg class="diagram" viewBox="0 0 560 196" role="img" aria-label="壁から距離 d の所でスマホを持って手をたたく図">
+          <defs>
+            <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#bfbcb0" stroke-width="3"/></pattern>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d97757"/></marker>
+            <marker id="arrK" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d3d3a"/></marker>
+          </defs>
+          <line x1="20" y1="150" x2="540" y2="150" stroke="#bfbcb0" stroke-width="1.5"/>
+          <rect x="478" y="20" width="26" height="130" fill="url(#hatch)" stroke="#9a978c"/>
+          <text x="491" y="14" text-anchor="middle" font-size="13" fill="#3d3d3a">壁</text>
+          <g stroke="#3d3d3a" stroke-width="2.5" fill="none" stroke-linecap="round">
+            <circle cx="80" cy="50" r="12"/>
+            <line x1="80" y1="62" x2="80" y2="108"/>
+            <line x1="80" y1="108" x2="68" y2="148"/><line x1="80" y1="108" x2="92" y2="148"/>
+            <line x1="80" y1="74" x2="104" y2="82"/><line x1="80" y1="74" x2="104" y2="94"/>
+          </g>
+          <rect x="104" y="72" width="11" height="19" rx="2" fill="#141413"/>
+          <text x="110" y="64" text-anchor="middle" font-size="12" fill="#3d3d3a">スマホ</text>
+          <text x="40" y="92" font-size="12" fill="#a8502f" text-anchor="middle">パン！</text>
+          <line x1="124" y1="92" x2="470" y2="92" stroke="#d97757" stroke-width="2" marker-end="url(#arr)"/>
+          <text x="296" y="84" text-anchor="middle" font-size="12" fill="#a8502f">行き</text>
+          <line x1="470" y1="114" x2="124" y2="114" stroke="#d97757" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+          <text x="296" y="132" text-anchor="middle" font-size="12" fill="#a8502f">帰り（はね返った音）</text>
+          <line x1="84" y1="174" x2="474" y2="174" stroke="#3d3d3a" stroke-width="1.2" marker-start="url(#arrK)" marker-end="url(#arrK)"/>
+          <line x1="80" y1="160" x2="80" y2="186" stroke="#3d3d3a"/><line x1="478" y1="160" x2="478" y2="186" stroke="#3d3d3a"/>
+          <rect x="250" y="163" width="60" height="22" fill="#fff"/>
+          <text x="280" y="180" text-anchor="middle" font-size="18" class="sym" fill="#141413">d</text>
+        </svg>
+        <ol class="howto">
+          <li>校舎や体育館の<b>平らで広い壁</b>から <span class="q">d</span> = 15〜30 m の所に立ち，壁までの距離をメジャーで測る（17 m なら行って帰るのに約 0.1 秒）。</li>
+          <li>スマホを胸の前で持ち，「録音する」を押してから，壁に向かって<b>1 回だけ強く</b>手をたたく（スマホのすぐ前で。拍子木ならもっとよい）。</li>
+          <li>録音は自動で止まり，①（直接の音）と②（壁ではね返った音）に自動で印がつきます。ずれていたら，拡大図の印を指で動かして，波がゆれ始めた所に合わせます。</li>
+          <li>音は 2<span class="q">d</span>（行きと帰り）を Δ<span class="q">t</span> の間に進むので，<span class="q">v</span> = 2<span class="q">d</span> ÷ Δ<span class="q">t</span>。</li>
+        </ol>
+      </div>
+
+      <div class="only-two" style="margin-top:14px">
+        <svg class="diagram" viewBox="0 0 560 196" role="img" aria-label="A さんと B さんが距離 d はなれてそれぞれスマホを持つ図">
+          <defs>
+            <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b6fb6"/></marker>
+            <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d1495b"/></marker>
+            <marker id="arrK2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d3d3a"/></marker>
+          </defs>
+          <line x1="20" y1="150" x2="540" y2="150" stroke="#bfbcb0" stroke-width="1.5"/>
+          <g stroke="#3d3d3a" stroke-width="2.5" fill="none" stroke-linecap="round">
+            <circle cx="90" cy="50" r="12"/><line x1="90" y1="62" x2="90" y2="108"/>
+            <line x1="90" y1="108" x2="78" y2="148"/><line x1="90" y1="108" x2="102" y2="148"/>
+            <line x1="90" y1="74" x2="114" y2="82"/><line x1="90" y1="74" x2="114" y2="94"/>
+            <circle cx="470" cy="50" r="12"/><line x1="470" y1="62" x2="470" y2="108"/>
+            <line x1="470" y1="108" x2="458" y2="148"/><line x1="470" y1="108" x2="482" y2="148"/>
+            <line x1="470" y1="74" x2="446" y2="82"/><line x1="470" y1="74" x2="446" y2="94"/>
+          </g>
+          <rect x="114" y="72" width="11" height="19" rx="2" fill="#141413"/>
+          <rect x="435" y="72" width="11" height="19" rx="2" fill="#141413"/>
+          <text x="90" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#3b6fb6">A</text>
+          <text x="470" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#d1495b">B</text>
+          <line x1="134" y1="90" x2="424" y2="90" stroke="#3b6fb6" stroke-width="2" marker-end="url(#arrA)"/>
+          <text x="280" y="82" text-anchor="middle" font-size="12" fill="#3b6fb6">① 先に A がたたく</text>
+          <line x1="424" y1="114" x2="134" y2="114" stroke="#d1495b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrB)"/>
+          <text x="280" y="132" text-anchor="middle" font-size="12" fill="#d1495b">② A の音が聞こえてから B がたたく</text>
+          <line x1="94" y1="174" x2="466" y2="174" stroke="#3d3d3a" stroke-width="1.2" marker-start="url(#arrK2)" marker-end="url(#arrK2)"/>
+          <line x1="90" y1="160" x2="90" y2="186" stroke="#3d3d3a"/><line x1="470" y1="160" x2="470" y2="186" stroke="#3d3d3a"/>
+          <rect x="250" y="163" width="60" height="22" fill="#fff"/>
+          <text x="280" y="180" text-anchor="middle" font-size="18" class="sym" fill="#141413">d</text>
+        </svg>
+        <ol class="howto">
+          <li>A さんと B さんが <span class="q">d</span> = 30〜60 m はなれて立ち，2 人ともこのページを開いたスマホを持つ。それぞれ「このスマホは A／B」をえらぶ。</li>
+          <li>合図をして 2 人同時に「録音する」を押す（録音は 5 秒で止まります）。</li>
+          <li>① すぐに A さんが強く手をたたく → ② B さんは <b>A の音が聞こえてから，1 つ数えて</b>たたく。</li>
+          <li>それぞれのスマホに「後の音 − 先の音」の時間が出ます（A のスマホは <span class="q">T</span><sub>A</sub>，B のスマホは <span class="q">T</span><sub>B</sub>）。相手の値を聞いて入力すると，<span class="q">v</span> = 2<span class="q">d</span> ÷（<span class="q">T</span><sub>A</sub> − <span class="q">T</span><sub>B</sub>）が出ます。</li>
+        </ol>
+        <p class="sub-title" style="font-size:.88rem;font-weight:700;color:var(--ink-2);margin:14px 0 4px">どうして時計を合わせなくてよいの？</p>
+        <svg class="diagram" viewBox="0 0 560 232" role="img" aria-label="A のスマホと B のスマホの時間の流れ。T_A の方が T_B より長い">
+          <defs>
+            <marker id="arrT" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9a978c"/></marker>
+            <marker id="arrM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#141413"/></marker>
+          </defs>
+          <text x="8" y="80" font-size="13" font-weight="700" fill="#3b6fb6">A のスマホ</text>
+          <text x="8" y="172" font-size="13" font-weight="700" fill="#d1495b">B のスマホ</text>
+          <line x1="100" y1="76" x2="548" y2="76" stroke="#9a978c" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <line x1="100" y1="168" x2="548" y2="168" stroke="#9a978c" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <text x="548" y="64" text-anchor="end" font-size="11" fill="#73726c">時間 →</text>
+          <!-- 音が伝わるおくれ（点線） -->
+          <line x1="140" y1="80" x2="218" y2="162" stroke="#3b6fb6" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <line x1="380" y1="164" x2="458" y2="82" stroke="#d1495b" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <text x="190" y="112" font-size="11" fill="#3b6fb6">伝わるおくれ</text>
+          <text x="408" y="112" font-size="11" fill="#d1495b" text-anchor="end">伝わるおくれ</text>
+          <!-- 音の印 -->
+          <rect x="136" y="62" width="8" height="28" rx="2" fill="#3b6fb6"/>
+          <rect x="455" y="68" width="6" height="16" rx="2" fill="#d1495b"/>
+          <rect x="216" y="160" width="6" height="16" rx="2" fill="#3b6fb6"/>
+          <rect x="376" y="154" width="8" height="28" rx="2" fill="#d1495b"/>
+          <text x="140" y="56" text-anchor="middle" font-size="11" fill="#3b6fb6">A の音</text>
+          <text x="458" y="60" text-anchor="middle" font-size="11" fill="#d1495b">B の音</text>
+          <text x="219" y="196" text-anchor="middle" font-size="11" fill="#3b6fb6">A の音</text>
+          <text x="380" y="196" text-anchor="middle" font-size="11" fill="#d1495b">B の音</text>
+          <!-- T_A, T_B -->
+          <line x1="142" y1="40" x2="456" y2="40" stroke="#141413" stroke-width="1.3" marker-start="url(#arrM)" marker-end="url(#arrM)"/>
+          <text x="299" y="32" text-anchor="middle" font-size="15" fill="#141413"><tspan class="sym">T</tspan><tspan font-size="10" dy="4">A</tspan><tspan dy="-4" font-size="12">（長い）</tspan></text>
+          <line x1="221" y1="214" x2="378" y2="214" stroke="#141413" stroke-width="1.3" marker-start="url(#arrM)" marker-end="url(#arrM)"/>
+          <text x="299" y="208" text-anchor="middle" font-size="15" fill="#141413"><tspan class="sym">T</tspan><tspan font-size="10" dy="4">B</tspan><tspan dy="-4" font-size="12">（短い）</tspan></text>
+        </svg>
+        <p class="ruleline">A のスマホでは B の音がおくれて届くので，<span class="q">T</span><sub>A</sub> は「おくれ」1 回ぶん長くなります。B のスマホでは A の音がおくれて届くので，<span class="q">T</span><sub>B</sub> は「おくれ」1 回ぶん短くなります。だから <b><span class="q">T</span><sub>A</sub> の方が必ず大きく</b>，<span class="q">T</span><sub>A</sub> − <span class="q">T</span><sub>B</sub> ＝ おくれ 2 回ぶん ＝ 音が 2<span class="q">d</span> 進む時間です。それぞれのスマホの中の時間の差だけを使うので，2 台の時計を合わせる必要はありません。</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">2</span>録音する</h2>
+      <div class="fields">
+        <div class="field"><label for="dIn">距離 <span class="q">d</span> [m]</label><input id="dIn" type="text" inputmode="decimal" value="17" autocomplete="off" enterkeyhint="done"></div>
+        <div class="field"><label for="tempIn">気温 <span class="q">t</span> [℃]（あれば）</label><input id="tempIn" type="text" inputmode="decimal" placeholder="例 15" autocomplete="off" enterkeyhint="done"></div>
+        <div class="field only-two"><span class="lbl">このスマホは</span>
+          <div class="seg" role="radiogroup" aria-label="このスマホの役">
+            <label><input type="radio" name="role" value="A" id="roleA" checked><span>A（先）</span></label>
+            <label><input type="radio" name="role" value="B" id="roleB"><span>B（後）</span></label>
+          </div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn accent big" id="recBtn" type="button">● 録音する</button>
+        <button class="btn" id="stopBtn" type="button" disabled>停止</button>
+        <span class="status" id="status">待機中</span>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <span class="lvl" aria-hidden="true">音<span class="lvl-bar"><i id="lvlBar"></i></span></span>
+        <button class="btn ghost sm" id="demoBtn" type="button">サンプルの音で試す</button>
+      </div>
+      <div class="alert hidden" id="errBox" role="alert"></div>
+      <p class="note only-echo">はじめて押したときはマイクの「許可」が出ます。録音は手をたたいた 1 秒後（最長 5 秒）に自動で止まります。最初の 0.15 秒はマイクが落ち着くまでの時間として使いません。</p>
+      <p class="note only-two">録音は 5 秒で自動で止まります（「停止」で早く止めることもできます）。2 回の音の間は 0.5 秒以上あけてください。</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">3</span>波形を見て印を合わせる</h2>
+      <div class="chart-box"><canvas class="chart over" id="overCv"></canvas></div>
+      <div class="legend">
+        <span><b style="background:#3b6fb6"></b><span class="only-echo">① 直接の音</span><span class="only-two">① 先の音</span></span>
+        <span><b style="background:#d1495b"></b><span class="only-echo">② はね返った音</span><span class="only-two">② 後の音</span></span>
+      </div>
+      <div class="ctrl-row">
+        <span class="lbl">上のグラフの縦</span>
+        <div class="seg" role="radiogroup" aria-label="上のグラフの縦の拡大">
+          <label><input type="radio" name="gain" value="1" checked><span>×1</span></label>
+          <label><input type="radio" name="gain" value="4"><span>×4</span></label>
+          <label><input type="radio" name="gain" value="16"><span>×16</span></label>
+        </div>
+        <button class="btn sm only-echo" id="rangeBtn" type="button">録音全体を見る</button>
+      </div>
+      <div class="zooms">
+        <div>
+          <div class="zoom-head"><span class="dot" style="background:#3b6fb6">1</span>① の付近（拡大）</div>
+          <div class="chart-box"><canvas class="chart zoom" id="z1Cv"></canvas></div>
+          <div class="nudge">
+            <button class="btn sm" id="m1L" type="button" aria-label="① を左へ">◀</button>
+            <span class="pos" id="m1Pos">—</span>
+            <button class="btn sm" id="m1R" type="button" aria-label="① を右へ">▶</button>
+          </div>
+        </div>
+        <div>
+          <div class="zoom-head"><span class="dot" style="background:#d1495b">2</span>② の付近（拡大）</div>
+          <div class="chart-box"><canvas class="chart zoom" id="z2Cv"></canvas></div>
+          <div class="nudge">
+            <button class="btn sm" id="m2L" type="button" aria-label="② を左へ">◀</button>
+            <span class="pos" id="m2Pos">—</span>
+            <button class="btn sm" id="m2R" type="button" aria-label="② を右へ">▶</button>
+          </div>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn ghost" id="redetectBtn" type="button" disabled>自動で合わせ直す</button>
+      </div>
+      <div class="chart-info" id="markInfo">録音すると，音の立ち上がりを自動で見つけて印 ①② をつけます。</div>
+      <p class="note">印は，グラフの上を指で左右になぞると動きます（拡大図は押した所へ移ります）。◀ ▶ は 0.1 ms ずつ動きます。印は<b>波がゆれ始めた所</b>に合わせます。<span class="only-echo">はね返った音は小さいので，上のグラフは「×4」「×16」で大きくすると見やすくなります（直接の音ははみ出します）。</span></p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">4</span>結果</h2>
+      <div class="res-grid">
+        <div>
+          <div class="stat only-echo"><div class="stat-label">時間 Δ<span class="q">t</span>（② − ①）</div><div class="stat-value"><span id="dtOut">—</span><small>ms</small></div></div>
+          <div class="only-two">
+            <div class="stat"><div class="stat-label">このスマホの「後の音 − 先の音」＝ <span class="q">T</span><sub id="ownSub">A</sub></div><div class="stat-value"><span id="ownOut">—</span><small>ms</small></div></div>
+            <div class="fields" style="margin:12px 0 0">
+              <div class="field"><label for="taIn"><span class="q">T</span><sub>A</sub> [ms]（A のスマホ）</label><input id="taIn" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"></div>
+              <div class="field"><label for="tbIn"><span class="q">T</span><sub>B</sub> [ms]（B のスマホ）</label><input id="tbIn" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"></div>
+            </div>
+            <p class="note" style="margin-top:6px">色のついた欄に自分の値が自動で入ります。もう一方に相手の値を入力してください。<span class="q">T</span><sub>A</sub> の方が大きくなります。<br><span class="q">T</span><sub>A</sub> − <span class="q">T</span><sub>B</sub> ＝ <b id="tauOut">—</b> ms</p>
+          </div>
+        </div>
+        <div>
+          <div class="stat-label">音の速さ</div>
+          <div class="big-result" id="vOut"><span class="q">v</span> = —<small>m/s</small></div>
+          <div class="formula" id="formula"></div>
+          <div class="result-sub" id="theoryOut"></div>
+        </div>
+      </div>
+      <ul class="hints" id="hints"></ul>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn primary" id="addBtn" type="button" disabled>表に記録する</button>
+        <span class="chart-info" id="addMsg" style="margin:0"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">5</span>記録表</h2>
+      <div class="sheet-wrap">
+        <table class="sheet">
+          <thead><tr>
+            <th></th><th>方法</th><th><span class="q">d</span> [m]</th><th>Δ<span class="q">t</span> [ms]</th><th><span class="q">v</span> [m/s]</th><th>気温 [℃]</th><th>メモ</th>
+          </tr></thead>
+          <tbody id="sheetBody"></tbody>
+        </table>
+      </div>
+      <div class="avg" id="avgOut"></div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn" id="rowAddBtn" type="button">行を追加</button>
+        <button class="btn" id="rowDelBtn" type="button">最後の行を消す</button>
+        <button class="btn ghost" id="sheetClearBtn" type="button">表を空にする</button>
+      </div>
+      <p class="note">セルは直接書きかえられます（Enter で下の行へ。最後の行で Enter を押すと行が増えます）。Excel・Numbers からコピーした表も貼り付けられます。<span class="q">v</span> は <span class="q">d</span> と Δ<span class="q">t</span> から <span class="q">v</span> = 2<span class="q">d</span> ÷ Δ<span class="q">t</span> で計算します（2 台で測った行の Δ<span class="q">t</span> は <span class="q">T</span><sub>A</sub> − <span class="q">T</span><sub>B</sub>）。表はこのスマホの中だけに残り，どこにも送られません。</p>
+    </section>
+
+    <section class="card">
+      <details class="more hint">
+        <summary><span class="pill">先生へ</span>授業での使い方</summary>
+        <h3>中学 1 年「音の性質」（光と音）</h3>
+        <ul class="tips">
+          <li>反響（やまびこ）は 1 台でできます。校舎の平らな壁から 15〜30 m の所で 1 回手をたたき，<span class="q">v</span> = 2<span class="q">d</span> ÷ Δ<span class="q">t</span> で求めます。</li>
+          <li>2 台で測るときは，A・B の 2 人が <span class="q">d</span> = 30〜60 m はなれ，A が先，B が A の音を聞いてから手をたたきます。それぞれのスマホの「後の音 − 先の音」を <span class="q">T</span><sub>A</sub>，<span class="q">T</span><sub>B</sub> として <span class="q">v</span> = 2<span class="q">d</span> ÷（<span class="q">T</span><sub>A</sub> − <span class="q">T</span><sub>B</sub>）。2 台の時計を合わせなくてよい理由は，カード 1 の図で説明できます。</li>
+          <li>「サンプルの音で試す」で，教室の中でも操作の練習ができます。</li>
+          <li>中学 1 年の内容なので，小学生向けの表示はありません。発表などで直接開くときは，アドレスの末尾に <code>?mode=two</code> をつけると「2 台で測る」で開きます（<code>?mode=echo</code> は反響）。</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card export" id="exportCard">
+      <details class="more">
+        <summary><span class="pill">保存</span>記録表を保存する</summary>
+        <div class="btn-row">
+          <button class="btn" type="button" data-export="xlsx">Excel で保存</button>
+          <button class="btn" type="button" data-export="numbers">Numbers 用に保存</button>
+          <button class="btn" type="button" data-export="json">JSON で保存</button>
+          <button class="btn ghost" type="button" data-export="tsv">表をコピー（TSV）</button>
+        </div>
+        <p class="note">表とグラフ（測定ごとの <span class="q">v</span>）が入った .xlsx です。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。</p>
+        <p class="export-msg"></p>
+      </details>
+    </section>
+
+    <section class="card">
+      <details class="more hint" open>
+        <summary><span class="pill">ヒント</span>うまくいかないとき</summary>
+        <ul class="tips">
+          <li><b>直接の音とはね返った音が重なる</b>：壁に近すぎます。<span class="q">d</span> を <b>10 m 以上</b>（Δ<span class="q">t</span> が約 60 ms 以上）にしてください。</li>
+          <li><b>はね返った音が見えない・小さい</b>：<b>壁に正面を向けて</b>たたく。壁から遠すぎる（40 m 以上）と弱くなるので近づく。上のグラフを「×16」にして探す。</li>
+          <li><b>まわりの音がじゃま</b>：<b>静かな所で</b>，風の弱い日に。ほかの人は声を出さずに待ちます。</li>
+          <li><b>はね返った音がいくつも見える</b>：床・天井・横の壁・木からのはね返りです。屋外で，校舎の広い壁に向かうのがいちばんきれいです。<span class="q">d</span> を正しく入れて「自動で合わせ直す」を押すと，<span class="q">d</span> から考えて正しそうな時間（<span class="q">v</span> が 250〜500 m/s になる範囲）の中で探し直します。</li>
+          <li><b>手をたたく音が小さい</b>：拍子木・板どうしを打ち合わせる・空き缶をたたくなど，短く鋭い音が向いています。声や笛のように長く続く音は向きません。</li>
+          <li><b>2 台で，後の音が見つからない</b>：遠くの人の音が小さすぎます。拍子木を使う，<span class="q">d</span> を少し縮める。2 回の音の間は 0.5 秒以上あけます。</li>
+          <li><b>マイクが使えない</b>：https のページを Safari（iPhone）・Chrome（Android）で開いてください。LINE などのアプリの中のブラウザや，ファイルを直接開いたときは使えないことがあります。マイクの使用は「許可」にします。</li>
+          <li><b>値がばらつく</b>：何回か測って平均を出しましょう。<span class="q">d</span> を 1 m まちがえると，17 m のとき約 6 % ずれます。目安は <span class="q">v</span> = 331.5 + 0.6<span class="q">t</span>（<span class="q">t</span> は気温 ℃）で，15 ℃ なら約 340 m/s です。</li>
+        </ul>
+      </details>
+    </section>
+
+    <p class="site-foot">物理実験ツール · 2026年12月版</p>
+  </main>
+
+<script>
+// ---------- 共通部品（202611 版の計測ツール）：グラフ描画と保存 ----------
+// 外部ライブラリは使わない（オフラインの iPad でも動くように）
+const Lab = (() => {
+  "use strict";
+
+  const COL = {
+    plot: "#ffffff",
+    grid: "#efede6",
+    axis: "#bfbcb0",
+    zero: "#9a978c",
+    text: "#73726c",
+    ink: "#141413",
+  };
+
+  // ---------- 数値・目盛り ----------
+
+  function niceStep(range, count) {
+    const raw = range / Math.max(1, count);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  }
+
+  function niceTicks(min, max, count) {
+    const step = niceStep(max - min, count);
+    const start = Math.floor(min / step + 1e-9) * step;
+    const end = Math.ceil(max / step - 1e-9) * step;
+    const ticks = [];
+    for (let v = start; v <= end + step * 1e-6; v += step) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+    return { ticks, step };
+  }
+
+  function decimalsFor(step) {
+    return Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+  }
+
+  function extent(values) {
+    const v = values.filter(Number.isFinite);
+    if (!v.length) return [0, 1];
+    let lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < 1e-12) { lo -= 1; hi += 1; }
+    return [lo, hi];
+  }
+
+  // ---------- グラフ ----------
+
+  // 軸の見出し：量の記号は Times New Roman の斜体，添字は小さく，単位は立体
+  function drawAxisLabel(ctx, label, x, y, rotate) {
+    if (!label) return;
+    const size = 15;
+    const parts = [];
+    if (label.sym) parts.push({ text: label.sym, font: `italic ${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.sub) parts.push({ text: label.sub, font: `italic ${Math.round(size * 0.72)}px "Times New Roman", Times, serif`, dy: size * 0.28 });
+    if (label.unit) parts.push({ text: (label.sym ? " " : "") + `[${label.unit}]`, font: `${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.text) parts.push({ text: label.text, font: `${size - 2}px ${getComputedStyle(document.body).fontFamily}`, dy: 0 });
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotate) ctx.rotate(-Math.PI / 2);
+    let total = 0;
+    parts.forEach(p => { ctx.font = p.font; p.w = ctx.measureText(p.text).width; total += p.w; });
+    let cx = -total / 2;
+    ctx.fillStyle = COL.ink;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    parts.forEach(p => { ctx.font = p.font; ctx.fillText(p.text, cx, p.dy); cx += p.w; });
+    ctx.restore();
+  }
+
+  // o = {
+  //   series: [{ pts: [{x, y}], color, mode: "line" | "dot" | "both", width, radius }],
+  //   xRange, yRange（省略で自動）, includeZeroY, xLabel / yLabel: { sym, sub, unit, text },
+  //   refLines: [{ y, color, dash, label }], marker: { x, y, color }
+  // }
+  // 戻り値はタップした位置から値を求めるための座標変換
+  function drawPlot(canvas, o) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth || 600, cssH = canvas.clientHeight || 300;
+    const pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const m = { l: 62, r: 14, t: 12, b: 50 };
+    const pw = Math.max(10, cssW - m.l - m.r), ph = Math.max(10, cssH - m.t - m.b);
+    const all = o.series.flatMap(s => s.pts);
+
+    let [x0, x1] = o.xRange || extent(all.map(p => p.x));
+    let [y0, y1] = o.yRange || extent(all.map(p => p.y));
+    if (!o.yRange && o.includeZeroY) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }
+    const xt = niceTicks(x0, x1, Math.max(3, Math.round(pw / 90)));
+    const yt = niceTicks(y0, y1, Math.max(3, Math.round(ph / 55)));
+    if (!o.xRange) { x0 = xt.ticks[0]; x1 = xt.ticks[xt.ticks.length - 1]; }
+    if (!o.yRange) { y0 = yt.ticks[0]; y1 = yt.ticks[yt.ticks.length - 1]; }
+
+    const X = x => m.l + (x - x0) / (x1 - x0) * pw;
+    const Y = y => m.t + ph - (y - y0) / (y1 - y0) * ph;
+
+    ctx.fillStyle = COL.plot;
+    ctx.fillRect(m.l, m.t, pw, ph);
+
+    // 目盛り線と数値
+    ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.fillStyle = COL.text;
+    ctx.lineWidth = 1;
+    const xd = decimalsFor(xt.step), yd = decimalsFor(yt.step);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    xt.ticks.forEach(v => {
+      if (v < x0 - 1e-9 || v > x1 + 1e-9) return;
+      const px = Math.round(X(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(px, m.t); ctx.lineTo(px, m.t + ph); ctx.stroke();
+      ctx.fillText(v.toFixed(xd), px, m.t + ph + 6);
+    });
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    yt.ticks.forEach(v => {
+      if (v < y0 - 1e-9 || v > y1 + 1e-9) return;
+      const py = Math.round(Y(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.fillText(v.toFixed(yd), m.l - 8, py);
+    });
+    if (y0 < 0 && y1 > 0) {
+      const py = Math.round(Y(0)) + 0.5;
+      ctx.strokeStyle = COL.zero;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+    }
+    ctx.strokeStyle = COL.axis;
+    ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw - 1, ph - 1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(m.l, m.t, pw, ph);
+    ctx.clip();
+
+    (o.refLines || []).forEach(r => {
+      const py = Y(r.y);
+      ctx.strokeStyle = r.color || COL.ink;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(r.dash || [6, 4]);
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.setLineDash([]);
+      if (r.label) {
+        ctx.fillStyle = r.color || COL.ink;
+        ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(r.label, m.l + pw - 6, py - 3);
+      }
+    });
+
+    o.series.forEach(s => {
+      const pts = s.pts.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+      if (!pts.length) return;
+      const mode = s.mode || "line";
+      if (mode === "line" || mode === "both") {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width || 2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+        ctx.stroke();
+      }
+      if (mode === "dot" || mode === "both") {
+        ctx.fillStyle = s.color;
+        const r = s.radius || 3.5;
+        pts.forEach(p => { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), r, 0, Math.PI * 2); ctx.fill(); });
+      }
+    });
+
+    if (o.marker && Number.isFinite(o.marker.x) && Number.isFinite(o.marker.y)) {
+      const mx = X(o.marker.x), my = Y(o.marker.y);
+      ctx.strokeStyle = "rgba(20,20,19,0.25)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mx, m.t); ctx.lineTo(mx, m.t + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = o.marker.color || COL.ink;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    drawAxisLabel(ctx, o.xLabel, m.l + pw / 2, cssH - 12, false);
+    drawAxisLabel(ctx, o.yLabel, 16, m.t + ph / 2, true);
+
+    return { X, Y, x0, x1, y0, y1, m, pw, ph, xAt: px => x0 + (px - m.l) / pw * (x1 - x0) };
+  }
+
+  // タップ・クリックした位置の x（グラフの値）を返す
+  function xFromEvent(canvas, geom, e) {
+    if (!geom) return null;
+    const rect = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    return geom.xAt(p.clientX - rect.left);
+  }
+
+  function nearest(pts, x) {
+    let best = null, bd = Infinity;
+    pts.forEach(p => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+
+  // ---------- 保存 ----------
+
+  function stamp() {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  // ---------- .xlsx（XML を zip にまとめたもの） ----------
+
+  let crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = Array.from({ length: 256 }, (_, n) => {
+        for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+        return n >>> 0;
+      });
+    }
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+
+  // 圧縮なし（store）の zip
+  function zipBlob(files, type) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    const d = new Date();
+    const dosDate = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    const dosTime = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+    let offset = 0;
+    files.forEach(([name, text]) => {
+      const nb = enc.encode(name), body = enc.encode(text), crc = crc32(body);
+      const header = isCentral => {
+        const v = new DataView(new ArrayBuffer(isCentral ? 46 : 30));
+        let p = 0;
+        const u16 = x => { v.setUint16(p, x, true); p += 2; };
+        const u32 = x => { v.setUint32(p, x, true); p += 4; };
+        u32(isCentral ? 0x02014b50 : 0x04034b50);
+        if (isCentral) u16(20);
+        u16(20); u16(0x800); u16(0); u16(dosTime); u16(dosDate);
+        u32(crc); u32(body.length); u32(body.length); u16(nb.length); u16(0);
+        if (isCentral) { u16(0); u16(0); u16(0); u32(0); u32(offset); }
+        return new Uint8Array(v.buffer);
+      };
+      central.push(header(true), nb);
+      parts.push(header(false), nb, body);
+      offset += 30 + nb.length + body.length;
+    });
+    const centralLen = central.reduce((s, x) => s + x.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralLen, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type });
+  }
+
+  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const colName = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+  const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+  const NS_C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+  // Numbers は軸の見出しの書体を 1 文字目にそろえてしまう（単位まで斜体になる）ので，
+  // Numbers 用では記号を数学用イタリックの文字（𝑡 など）にして，見出し全体は立体で書く
+  const mathItalic = s => [...s].map(c =>
+    c === "h" ? "ℎ"
+      : /[a-z]/.test(c) ? String.fromCodePoint(0x1D44E + c.charCodeAt(0) - 97)
+      : /[A-Z]/.test(c) ? String.fromCodePoint(0x1D434 + c.charCodeAt(0) - 65)
+      : c).join("");
+
+  function relsXml(list) {
+    return XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${NS_R}/${type}" Target="${target}"/>`).join("") +
+      "</Relationships>";
+  }
+
+  // 軸の見出し：Excel 用は記号（ラテン文字だけ）を斜体の Times New Roman，単位は立体
+  function axisTitleXml(label, rotate, forNumbers) {
+    const run = (text, italic, extra) =>
+      `<a:r><a:rPr lang="ja-JP" sz="1200" b="0" i="${italic ? 1 : 0}"${extra || ""}><a:latin typeface="Times New Roman"/></a:rPr><a:t>${xmlEsc(text)}</a:t></a:r>`;
+    const unit = label.unit ? `[${label.unit}]` : "";
+    let body;
+    if (forNumbers) {
+      body = run((label.sym ? mathItalic(label.sym) + (label.sub ? mathItalic(label.sub) : "") + (unit ? " " : "") : "") + unit + (label.text || ""), false);
+    } else {
+      body = (label.sym || "").split(/([A-Za-z]+)/).filter(Boolean).map(s => run(s, /[A-Za-z]/.test(s))).join("") +
+        (label.sub ? run(label.sub, true, ' baseline="-25000"') : "") +
+        (unit ? run((label.sym ? " " : "") + unit, false) : "") +
+        (label.text ? run(label.text, false) : "");
+    }
+    return `<c:title><c:tx><c:rich><a:bodyPr${rotate ? ' rot="-5400000" vert="horz"' : ""}/><a:p>${body}</a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  }
+
+  function numRefXml(ref, vals) {
+    return `<c:numRef><c:f>${ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vals.length}"/>` +
+      vals.map((v, i) => (typeof v === "number" && Number.isFinite(v)) ? `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>` : "").join("") +
+      "</c:numCache></c:numRef>";
+  }
+
+  // chart = { title, x: { col, sym, sub, unit }, y: { sym, sub, unit }, series: [{ name, col, color }], line }
+  function chartXml(chart, sheetName, rows, forNumbers) {
+    const n = rows.length;
+    const ref = c => `'${sheetName}'!$${colName(c)}$2:$${colName(c)}$${n + 1}`;
+    const colVals = c => rows.map(r => r[c]);
+    const xs = colVals(chart.x.col);
+    const sers = chart.series.map((s, i) => {
+      const color = s.color.replace("#", "").toUpperCase();
+      const line = chart.line
+        ? `<a:ln w="15875"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln>`
+        : `<a:ln w="12700"><a:noFill/></a:ln>`;
+      const marker = chart.line && chart.noMarker
+        ? '<c:marker><c:symbol val="none"/></c:marker>'
+        : `<c:marker><c:symbol val="circle"/><c:size val="4"/><c:spPr><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`;
+      return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xmlEsc(s.name)}</c:v></c:tx><c:spPr>${line}</c:spPr>${marker}` +
+        `<c:xVal>${numRefXml(ref(chart.x.col), xs)}</c:xVal><c:yVal>${numRefXml(ref(s.col), colVals(s.col))}</c:yVal><c:smooth val="0"/></c:ser>`;
+    }).join("");
+    const axis = (id, cross, pos, label, rotate) =>
+      `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>` +
+      `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E8E6DC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>` +
+      axisTitleXml(label, rotate, forNumbers) +
+      `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>` +
+      `<c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`;
+    const legend = chart.series.length > 1 ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : "";
+    return XML_HEAD + `<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:roundedCorners val="0"/><c:chart>` +
+      `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" sz="1400" b="1"/><a:t>${xmlEsc(chart.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` +
+      `<c:plotArea><c:layout/><c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${sers}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>` +
+      axis(1, 2, "b", chart.x, false) + axis(2, 1, "l", chart.y, true) +
+      `</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+  }
+
+  // header: 見出し，rows: 数値（空欄は null，文字列も可）の2次元配列，charts: chartXml の引数
+  function buildXlsx(header, rows, charts, forNumbers) {
+    const sheetName = "データ";
+    const strings = [], strIdx = new Map();
+    const sst = s => { if (!strIdx.has(s)) { strIdx.set(s, strings.length); strings.push(s); } return strIdx.get(s); };
+    const cell = (v, r, c) => {
+      const ref = colName(c) + (r + 1);
+      if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
+      if (typeof v === "string" && v !== "") return `<c r="${ref}" t="s"><v>${sst(v)}</v></c>`;
+      return "";
+    };
+    const sheetRows = [header, ...rows].map((row, r) =>
+      `<row r="${r + 1}">` + row.map((v, c) => cell(v, r, c)).join("") + "</row>").join("");
+
+    const W = 9, H = 20;
+    const anchors = charts.map((_, k) => {
+      const c0 = header.length + 1, r0 = 1 + k * (H + 1);
+      return `<xdr:twoCellAnchor><xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+        `<xdr:to><xdr:col>${c0 + W}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0 + H}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+        `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k + 2}" name="グラフ ${k + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+        `<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="rId${k + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+    }).join("");
+
+    const OX = "application/vnd.openxmlformats-officedocument.";
+    const files = [
+      ["[Content_Types].xml", XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        `<Override PartName="/xl/workbook.xml" ContentType="${OX}spreadsheetml.sheet.main+xml"/>` +
+        `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${OX}spreadsheetml.worksheet+xml"/>` +
+        `<Override PartName="/xl/styles.xml" ContentType="${OX}spreadsheetml.styles+xml"/>` +
+        `<Override PartName="/xl/sharedStrings.xml" ContentType="${OX}spreadsheetml.sharedStrings+xml"/>` +
+        (charts.length ? `<Override PartName="/xl/drawings/drawing1.xml" ContentType="${OX}drawing+xml"/>` : "") +
+        charts.map((_, k) => `<Override PartName="/xl/charts/chart${k + 1}.xml" ContentType="${OX}drawingml.chart+xml"/>`).join("") +
+        "</Types>"],
+      ["_rels/.rels", relsXml([["rId1", "officeDocument", "xl/workbook.xml"]])],
+      ["xl/workbook.xml", XML_HEAD + `<workbook xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", relsXml([["rId1", "worksheet", "worksheets/sheet1.xml"], ["rId2", "styles", "styles.xml"], ["rId3", "sharedStrings", "sharedStrings.xml"]])],
+      ["xl/styles.xml", XML_HEAD + `<styleSheet xmlns="${NS_MAIN}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>` +
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>'],
+      ["xl/worksheets/sheet1.xml", XML_HEAD + `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><cols><col min="1" max="${header.length}" width="15" customWidth="1"/></cols>` +
+        `<sheetData>${sheetRows}</sheetData>${charts.length ? '<drawing r:id="rId1"/>' : ""}</worksheet>`],
+      // 共有文字列は表を組み立てたあとで（ここで文字列が出そろう）
+      ["xl/sharedStrings.xml", XML_HEAD + `<sst xmlns="${NS_MAIN}" count="${strings.length}" uniqueCount="${strings.length}">` +
+        strings.map(s => `<si><t>${xmlEsc(s)}</t></si>`).join("") + "</sst>"],
+    ];
+    if (charts.length) {
+      files.push(["xl/worksheets/_rels/sheet1.xml.rels", relsXml([["rId1", "drawing", "../drawings/drawing1.xml"]])]);
+      files.push(["xl/drawings/drawing1.xml", XML_HEAD + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS_A}" xmlns:r="${NS_R}">${anchors}</xdr:wsDr>`]);
+      files.push(["xl/drawings/_rels/drawing1.xml.rels", relsXml(charts.map((_, k) => [`rId${k + 1}`, "chart", `../charts/chart${k + 1}.xml`]))]);
+      charts.forEach((ch, k) => files.push([`xl/charts/chart${k + 1}.xml`, chartXml(ch, sheetName, rows, forNumbers)]));
+    }
+    return zipBlob(files, OX + "spreadsheetml.sheet");
+  }
+
+  // ---------- 保存ボタン ----------
+  // getData() は { base, header, rows, charts, series, meta } を返す（データが無ければ null）
+  //   series: JSON 用 [{ name, sym, sub, unit, t, y, dt }]（lab の datafit・repeat でも読める形式 lab-data）
+  function wireExport(root, getData, source) {
+    const msg = root.querySelector(".export-msg");
+    const say = (text, kind) => { msg.textContent = text; msg.className = "export-msg" + (kind ? " " + kind : ""); };
+    const where = "iPad では「ファイル」App の「ダウンロード」に入ります。";
+    root.querySelectorAll("[data-export]").forEach(btn => btn.addEventListener("click", async () => {
+      const d = getData();
+      if (!d || !d.rows.length) { say("保存するデータがありません。先に測定してください。", "err"); return; }
+      const kind = btn.dataset.export;
+      try {
+        if (kind === "xlsx" || kind === "numbers") {
+          const fn = `${d.base}_${stamp()}${kind === "numbers" ? "_Numbers" : ""}.xlsx`;
+          saveBlob(buildXlsx(d.header, d.rows, d.charts, kind === "numbers"), fn);
+          say(`${fn} を保存しました（表とグラフ入り）。${where}`, "ok");
+        } else if (kind === "json") {
+          const doc = { format: "lab-data", version: 1, source, date: new Date().toISOString(), ...(d.meta ? { meta: d.meta } : {}), series: d.series };
+          const fn = `${d.base}_${stamp()}.json`;
+          saveBlob(new Blob([JSON.stringify(doc)], { type: "application/json" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "tsv") {
+          const text = (d.tsv || [d.header, ...d.rows].map(r => r.map(v => v === null || v === undefined ? "" : v).join("\t")).join("\n")) + "\n";
+          const ok = await copyText(text);
+          say(ok ? "表をコピーしました。スプレッドシートのセルに貼り付けてください。" : "コピーできませんでした。", ok ? "ok" : "err");
+        }
+      } catch (e) {
+        console.error(e);
+        say("保存できませんでした。", "err");
+      }
+    }));
+  }
+
+  return { drawPlot, xFromEvent, nearest, wireExport, buildXlsx, stamp, copyText, extent };
+})();
+
+</script>
+<script>
+/* ==== SP:BEGIN ==== */
+// ---------- 信号処理（DOM を使わない純粋関数。node のテストからも読み込む） ----------
+const SP = (() => {
+  "use strict";
+  const HOP_MS = 0.5;    // 包絡線の 1 区切り
+  const LOOK_MS = 4;     // 立ち上がりを判定するときに振り返る長さ
+  const PEAK_MS = 3;     // 立ち上がりの後でピークを探す長さ
+  const FRAC = 0.2;      // ピークの何割を超えたら「音が来た」とするか
+
+  // 包絡線：HOP_MS ごとの |x| の最大値
+  function envelope(x, fs, hopMs) {
+    const B = Math.max(1, Math.round(fs * (hopMs || HOP_MS) / 1000));
+    const n = Math.ceil(x.length / B);
+    const e = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      let m = 0;
+      const s1 = Math.min(x.length, (k + 1) * B);
+      for (let i = k * B; i < s1; i++) { const a = x[i] < 0 ? -x[i] : x[i]; if (a > m) m = a; }
+      e[k] = m;
+    }
+    return { e, B };
+  }
+
+  function percentile(arr, p) {
+    if (!arr.length) return 0;
+    const a = Float32Array.from(arr).sort();
+    return a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))))];
+  }
+
+  function argmax(e, k0, k1) {
+    let best = -1, v = -Infinity;
+    for (let k = Math.max(0, k0); k <= Math.min(e.length - 1, k1); k++) if (e[k] > v) { v = e[k]; best = k; }
+    return best;
+  }
+
+  function minBefore(e, k, look) {
+    let m = Infinity;
+    for (let j = Math.max(0, k - look); j < k; j++) if (e[j] < m) m = e[j];
+    return m === Infinity ? 0 : m;
+  }
+
+  // [k0, k1] の中で「直前より急に大きくなった」ところ（比で評価）を探す
+  function bestRise(e, k0, k1, look, N, exclude) {
+    let best = -1, bs = 0;
+    for (let k = Math.max(1, k0); k <= Math.min(e.length - 1, k1); k++) {
+      if (exclude && exclude(k)) continue;
+      const s = e[k] / (minBefore(e, k, look) + N);
+      if (s > bs) { bs = s; best = k; }
+    }
+    return { k: best, score: bs };
+  }
+
+  // 区切り k の付近の音について，立ち上がり（オンセット）の標本番号を求める
+  // ピークから前へたどり，「直前の大きさ + FRAC ×（ピーク − 直前の大きさ）」を最初に超えた標本
+  function onsetAround(x, B, e, k, look, peakB, N, maxBack) {
+    const kPeak = argmax(e, k - 2, k + peakB);
+    const base = Math.max(minBefore(e, Math.max(0, k - 1), look), N);
+    const P = e[kPeak];
+    const th = base + FRAC * (P - base);
+    let j = kPeak;
+    const jMin = Math.max(0, kPeak - maxBack);
+    while (j > jMin && e[j - 1] > th) j--;
+    let idx = j * B;
+    const s1 = Math.min(x.length, (j + 1) * B);
+    for (let i = j * B; i < s1; i++) if (Math.abs(x[i]) > th) { idx = i; break; }
+    return { idx, peak: P, base };
+  }
+
+  function prep(x, fs, o) {
+    const { e, B } = envelope(x, fs, HOP_MS);
+    const hop = B / fs * 1000;
+    let kFrom = Math.min(e.length - 1, Math.max(0, Math.ceil((o.fromS || 0) * fs / B)));
+    // 録音の始めに完全な無音（0 が続く）が入る端末がある。その切れ目を音とまちがえないよう，無音の後から探す
+    const look = Math.max(2, Math.round(LOOK_MS / hop));
+    let z = kFrom;
+    while (z < e.length - 1 && e[z] < 1e-5) z++;
+    if (z > kFrom) kFrom = Math.min(e.length - 1, z + 2 * look);
+    const N = Math.max(1e-6, percentile(e.subarray(kFrom), 0.2));
+    let emax = 0;
+    for (let k = kFrom; k < e.length; k++) if (e[k] > emax) emax = e[k];
+    return { e, B, hop, kFrom, N, emax, look, peakB: Math.max(1, Math.round(PEAK_MS / hop)) };
+  }
+
+  // 反響法：直接音（最初の大きな音）と，マスク時間より後の反射音
+  // o = { fromS, maskMs, minMs, maxMs }
+  function detectEcho(x, fs, o) {
+    o = o || {};
+    const p = prep(x, fs, o);
+    const { e, B, hop, N, look, peakB } = p;
+    const res = { ok: false, N, emax: p.emax, clipped: p.emax >= 0.98 };
+    if (p.emax < 6 * N || p.emax < 0.003) { res.reason = "quiet"; return res; }
+    const th1 = N + 0.4 * (p.emax - N);
+    let k1 = p.kFrom;
+    while (k1 < e.length - 1 && e[k1] <= th1) k1++;
+    const d1 = onsetAround(x, B, e, k1, look, peakB, N, Math.round(20 / hop));
+    res.i1 = d1.idx; res.p1 = d1.peak;
+    const kOn = Math.floor(d1.idx / B);
+    const mask = o.maskMs == null ? 12 : o.maskMs;
+    const lo = Math.max(mask, o.minMs || 0), hi = Math.max(lo + 5, o.maxMs || 400);
+    let r = bestRise(e, kOn + Math.round(lo / hop), kOn + Math.round(hi / hop), look, N);
+    if ((r.k < 0 || r.score < 3) && (o.minMs || o.maxMs)) {
+      const r2 = bestRise(e, kOn + Math.round(mask / hop), kOn + Math.round(400 / hop), look, N);
+      if (r2.score > r.score) { r = r2; res.widened = true; }
+    }
+    if (r.k < 0) { res.reason = "noecho"; return res; }
+    const d2 = onsetAround(x, B, e, r.k, look, peakB, N, look * 2);
+    res.i2 = d2.idx; res.p2 = d2.peak; res.score2 = r.score;
+    res.weak = r.score < 3;
+    res.dtMs = (res.i2 - res.i1) / fs * 1000;
+    res.ok = true;
+    return res;
+  }
+
+  // 2 台法：録音の中の 2 つの音（minGapMs 以上はなれたもの）
+  function detectTwo(x, fs, o) {
+    o = o || {};
+    const p = prep(x, fs, o);
+    const { e, B, hop, N, look, peakB } = p;
+    const res = { ok: false, N, emax: p.emax, clipped: p.emax >= 0.98 };
+    if (p.emax < 6 * N || p.emax < 0.003) { res.reason = "quiet"; return res; }
+    const gap = Math.round((o.minGapMs || 400) / hop);
+    const a = bestRise(e, p.kFrom + look, e.length - 1, look, N);
+    const b = bestRise(e, p.kFrom + look, e.length - 1, look, N, k => Math.abs(k - a.k) < gap);
+    const oa = onsetAround(x, B, e, a.k, look, peakB, N, Math.round(20 / hop));
+    if (b.k < 0) { res.reason = "one"; res.i1 = oa.idx; return res; }
+    const ob = onsetAround(x, B, e, b.k, look, peakB, N, Math.round(20 / hop));
+    const [f, s] = a.k < b.k ? [oa, ob] : [ob, oa];
+    res.i1 = f.idx; res.i2 = s.idx; res.p1 = f.peak; res.p2 = s.peak;
+    res.score2 = Math.min(a.score, b.score);
+    res.weak = res.score2 < 3;
+    res.dtMs = (res.i2 - res.i1) / fs * 1000;
+    res.ok = true;
+    return res;
+  }
+
+  // ---------- 合成信号（テストとサンプル用） ----------
+  function rng(seed) {
+    let a = seed >>> 0 || 1;
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(r) {
+    const u = Math.max(1e-12, r()), v = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // events: [{ t [s], amp, tau [ms], lp（0〜1，小さいほどこもった音） }]
+  // 手拍子：立ち上がりの速い雑音を指数関数で減衰させたもの（反射音は同じ形を弱く・少しこもらせる）
+  function synth(fs, durS, events, noise, seed) {
+    const r = rng(seed || 1);
+    const n = Math.round(fs * durS);
+    const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = (noise || 0) * gauss(r);
+    const L = Math.round(fs * 0.4);
+    const base = new Float32Array(L);
+    for (let i = 0; i < L; i++) base[i] = gauss(r);
+    events.forEach(ev => {
+      const s0 = Math.round(ev.t * fs), tau = (ev.tau || 4) / 1000;
+      const lp = ev.lp == null ? 1 : ev.lp;
+      const w = new Float32Array(L);
+      let y = 0, pk = 0;
+      for (let i = 0; i < L; i++) {
+        y += lp * (base[i] - y);
+        w[i] = y * Math.exp(-i / fs / tau);
+        pk = Math.max(pk, Math.abs(w[i]));
+      }
+      for (let i = 0; i < L && s0 + i < n; i++) if (s0 + i >= 0) x[s0 + i] += ev.amp * w[i] / pk;
+    });
+    for (let i = 0; i < n; i++) x[i] = Math.max(-1, Math.min(1, x[i]));
+    return x;
+  }
+
+  return { envelope, detectEcho, detectTwo, synth, percentile };
+})();
+/* ==== SP:END ==== */
+</script>
+<script>
+(() => {
+  "use strict";
+
+  // ---------- 定数（初期化で使う値はすべてここで先に決める） ----------
+  const MAX_S = 5;              // 録音の最長（秒）
+  const AFTER_CLAP_S = 1.0;     // 反響法：手をたたいてから止めるまで
+  const SKIP_S = 0.15;          // 最初のこの時間はマイクが落ち着かないので使わない
+  const BLOCK = 4096;           // 1 回に受け取るサンプル数
+  const Z_BEFORE = 8, Z_AFTER = 22;   // 拡大図：印の前後 [ms]
+  const NUDGE_MS = 0.1;
+  const COL = { m1: "#3b6fb6", m2: "#d1495b", wave: "#141413", band: "rgba(217,119,87,0.10)" };
+  const KEYS = ["method", "d", "dt", "v", "temp", "memo"];   // 記録表の列（v は計算）
+  const TXT_KEYS = { method: true, memo: true };
+  const STORE = "soundspeed202612-sheet";
+  const MSG_HTTPS = "マイクは https のアドレスで開いたときだけ使えます。LINE などのアプリの中のブラウザでは使えないことがあるので，Safari（iPhone）・Chrome（Android）で開き直してください。";
+  const MSG_DENIED = "マイクの使用が許可されていません。iPhone：アドレスバーの「ぁあ」（または「設定」→「Safari」→「マイク」）で「許可」にしてから，ページを読み込み直してください。Android：アドレスバーの左のマークを押し，「権限」でマイクを許可してください。";
+
+  const $ = id => document.getElementById(id);
+  const overCv = $("overCv"), zCv = [$("z1Cv"), $("z2Cv")];
+  const recBtn = $("recBtn"), stopBtn = $("stopBtn"), statusEl = $("status"), errBox = $("errBox");
+  const dIn = $("dIn"), tempIn = $("tempIn"), taIn = $("taIn"), tbIn = $("tbIn");
+
+  // ---------- 状態 ----------
+  let mode = "echo", role = "A", gain = 1, showAll = false;
+  let actx = null, stream = null, srcNode = null, proc = null;
+  let recording = false, chunks = [], recLen = 0, recFs = 48000, clapAt = -1, noiseHist = [], recTimer = 0;
+  let level = 0, rafId = 0;
+  let rec = null;               // { x, fs, mode, demo }
+  let det = null;               // 自動検出の結果
+  let mk = [0, 0];              // 印 ①② の位置（サンプル番号，小数可）
+  let zc = [0, 0];              // 拡大図の中心 [ms]
+  let geo = { over: null, z: [null, null] };
+  let drag = null;              // { cv: "over" | 0 | 1, i }
+  let rows = [];
+  let wakeLock = null;
+
+  // ---------- 小さな道具 ----------
+  function setStatus(text, kind) { statusEl.textContent = text; statusEl.className = "status" + (kind ? " " + kind : ""); }
+  function showError(text) { errBox.textContent = text || ""; errBox.classList.toggle("hidden", !text); }
+  function num(s) {
+    if (s === null || s === undefined) return NaN;
+    const t = String(s).trim().replace(/[０-９．－＋]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[−ー]/g, "-");
+    if (t === "") return NaN;
+    return Number(t);
+  }
+  const fmt = (v, k) => Number.isFinite(v) ? v.toFixed(k) : "—";
+  const minus = s => String(s).replace(/^-/, "−");
+  const msOf = i => rec ? i / rec.fs * 1000 : 0;
+  const idxOf = ms => rec ? ms / 1000 * rec.fs : 0;
+  const readD = () => { const d = num(dIn.value); return d > 0 ? d : NaN; };
+  const readTemp = () => num(tempIn.value);
+
+  // ---------- 画面スリープ防止 ----------
+  async function requestWake() {
+    if (!("wakeLock" in navigator) || wakeLock) return;
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } catch (e) { wakeLock = null; }
+  }
+
+  // ---------- マイク ----------
+  function ensureCtx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const p = actx.resume();   // iPhone では必ずタップの中で resume する
+    if (p && p.catch) p.catch(() => {});
+    return actx;
+  }
+
+  function micAlive() { return !!(stream && proc && stream.getAudioTracks().some(t => t.readyState === "live")); }
+
+  async function ensureMic() {
+    if (micAlive()) { await actx.resume().catch(() => {}); return true; }
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("マイクを使えません", "err"); showError(MSG_HTTPS); return false;
+    }
+    const ctx = ensureCtx();
+    setStatus("マイクの許可を待っています…", "live");
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      } catch (e) {
+        if (e && (e.name === "OverconstrainedError" || e.name === "TypeError")) stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        else throw e;
+      }
+      await ctx.resume();
+    } catch (e) {
+      console.warn(e);
+      setStatus("マイクを使えませんでした", "err");
+      const n = e && e.name;
+      if (n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError") showError(MSG_DENIED);
+      else if (n === "NotFoundError") showError("マイクが見つかりませんでした。マイクのある端末で開いてください。");
+      else showError("マイクを起動できませんでした。" + MSG_HTTPS);
+      return false;
+    }
+    stream.getAudioTracks().forEach(t => t.addEventListener("ended", () => {
+      if (recording) finishRec(true);
+      teardownMic();
+      setStatus("マイクが止まりました", "err");
+      showError("マイクが止まりました（ほかのアプリに切りかえた・電話が来た など）。もう一度「録音する」を押してください。");
+    }));
+    srcNode = ctx.createMediaStreamSource(stream);
+    proc = ctx.createScriptProcessor(BLOCK, 1, 1);
+    proc.onaudioprocess = onAudio;
+    srcNode.connect(proc);
+    proc.connect(ctx.destination);   // 出力は無音（つながないと動かない端末がある）
+    recFs = ctx.sampleRate;
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(meterTick);
+    return true;
+  }
+
+  function teardownMic() {
+    try { if (srcNode) srcNode.disconnect(); if (proc) proc.disconnect(); } catch (e) { /* なくてもよい */ }
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; srcNode = null; proc = null; level = 0;
+    $("lvlBar").style.width = "0";
+  }
+
+  function onAudio(e) {
+    const inp = e.inputBuffer.getChannelData(0);
+    let m = 0;
+    for (let i = 0; i < inp.length; i++) { const a = inp[i] < 0 ? -inp[i] : inp[i]; if (a > m) m = a; }
+    level = Math.max(m, level * 0.8);
+    if (!recording) return;
+    chunks.push(Float32Array.from(inp));
+    recLen += inp.length;
+    const tNow = recLen / recFs;
+    if (rec === null && mode === "echo" && tNow > SKIP_S) {
+      if (clapAt < 0) {
+        const sorted = noiseHist.slice().sort((p, q) => p - q);
+        const floor = sorted.length ? sorted[sorted.length >> 1] : 0.01;
+        if (noiseHist.length >= 1 && m > Math.max(0.03, 8 * floor)) clapAt = tNow;
+        else noiseHist.push(m);
+      }
+    }
+    if (tNow >= MAX_S || (clapAt >= 0 && tNow >= clapAt + AFTER_CLAP_S)) finishRec(false);
+  }
+
+  function meterTick() {
+    if (!stream) return;
+    rafId = requestAnimationFrame(meterTick);
+    const f = Math.min(1, Math.sqrt(level / 0.5));
+    $("lvlBar").style.width = (f * 100).toFixed(1) + "%";
+  }
+
+  async function startRec() {
+    if (recording) return;
+    showError("");
+    recBtn.disabled = true;
+    ensureCtx();
+    const ok = await ensureMic();
+    if (!ok) { recBtn.disabled = false; return; }
+    requestWake();
+    chunks = []; recLen = 0; clapAt = -1; noiseHist = [];
+    rec = null;
+    recording = true;
+    stopBtn.disabled = false;
+    setStatus(mode === "echo" ? "録音中… 手を 1 回たたいてください" : "録音中… A → B の順にたたいてください", "live");
+    clearTimeout(recTimer);
+    recTimer = setTimeout(() => { if (recording) finishRec(false); }, (MAX_S + 1.5) * 1000);
+  }
+
+  function finishRec(aborted) {
+    if (!recording) return;
+    recording = false;
+    clearTimeout(recTimer);
+    recBtn.disabled = false; stopBtn.disabled = true;
+    const x = new Float32Array(recLen);
+    let o = 0;
+    chunks.forEach(c => { x.set(c, o); o += c.length; });
+    chunks = [];
+    if (aborted || x.length < recFs * (SKIP_S + 0.2)) { setStatus("録音が短すぎました", "err"); return; }
+    rec = { x, fs: recFs, mode, demo: false };
+    analyze();
+  }
+
+  // ---------- サンプルの音（教室での練習・説明用） ----------
+  function demo() {
+    if (recording) return;
+    showError("");
+    const fs = 48000;
+    const T = readTemp();
+    const v = Number.isFinite(T) ? 331.5 + 0.6 * T : 340;
+    let d = readD();
+    if (!(d >= 3)) { d = 17; dIn.value = "17"; }
+    const seed = 1 + Math.floor(Math.random() * 100000);
+    let x;
+    if (mode === "echo") {
+      const t0 = 0.6, dly = 2 * d / v;
+      x = SP.synth(fs, Math.min(MAX_S, t0 + dly + 1), [
+        { t: t0, amp: 0.85, tau: 4 },
+        { t: t0 + 0.006, amp: 0.25, tau: 3, lp: 0.5 },
+        { t: t0 + dly, amp: 0.12, tau: 5, lp: 0.4 },
+        { t: t0, amp: 0.04, tau: 60, lp: 0.3 },
+      ], 0.004, seed);
+    } else {
+      const tA = 0.8, tB = 2.2, tr = d / v;
+      const here = role === "A" ? [tA, tB + tr] : [tA + tr, tB];
+      const amps = role === "A" ? [0.85, 0.12] : [0.12, 0.85];
+      x = SP.synth(fs, MAX_S, [
+        { t: here[0], amp: amps[0], tau: 4, lp: amps[0] < 0.5 ? 0.5 : 1 },
+        { t: here[1], amp: amps[1], tau: 4, lp: amps[1] < 0.5 ? 0.5 : 1 },
+        { t: here[0], amp: amps[0] * 0.05, tau: 80, lp: 0.3 },
+        { t: here[1], amp: amps[1] * 0.05, tau: 80, lp: 0.3 },
+      ], 0.004, seed);
+      // 相手のスマホの値も入れて，最後まで計算できるようにする
+      const other = role === "A" ? (tB - tA - tr) * 1000 : (tB + tr - tA) * 1000;
+      (role === "A" ? tbIn : taIn).value = other.toFixed(2);
+    }
+    rec = { x, fs, mode, demo: true };
+    analyze();
+  }
+
+  // ---------- 検出 ----------
+  function analyze() {
+    if (!rec) return;
+    const x = rec.x, fs = rec.fs;
+    if (mode === "echo") {
+      const o = { fromS: SKIP_S, maskMs: 12 };
+      const d = readD();
+      if (d >= 3) { o.minMs = 2 * d / 500 * 1000; o.maxMs = 2 * d / 250 * 1000; }
+      det = SP.detectEcho(x, fs, o);
+    } else {
+      det = SP.detectTwo(x, fs, { fromS: SKIP_S, minGapMs: 300 });
+    }
+    if (det.ok) mk = [det.i1, det.i2];
+    else if (Number.isFinite(det.i1)) mk = [det.i1, Math.min(x.length - 1, det.i1 + 0.1 * fs)];
+    else mk = [SKIP_S * fs, Math.min(x.length - 1, (SKIP_S + 0.1) * fs)];
+    // はね返った音（後の音）が上のグラフで見えるように縦の拡大を選ぶ
+    let g = 1;
+    if (det.ok && det.p1 > 0 && det.p2 > 0) {
+      const big = Math.max(det.p1, det.p2), small = Math.min(det.p1, det.p2);
+      const ratio = small / big;
+      g = ratio >= 0.3 ? 1 : ratio * 4 >= 0.3 ? 4 : 16;
+    }
+    setGain(g, false);
+    showAll = false;
+    $("rangeBtn").textContent = "録音全体を見る";
+    centerZooms();
+    $("redetectBtn").disabled = false;
+    if (det.ok) setStatus(rec.demo ? "サンプルの音を調べました" : "録音しました", "done");
+    else setStatus(det.reason === "quiet" ? "音が小さすぎます" : "音が 1 つしか見つかりません", "err");
+    if (mode === "two") fillOwn();
+    drawAll();
+    updateResults();
+    const card = overCv.closest(".card");
+    if (card && !rec.demo && card.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      try { card.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { card.scrollIntoView(); }
+    }
+  }
+
+  function centerZooms() { zc = [msOf(mk[0]) + (Z_AFTER - Z_BEFORE) / 2, msOf(mk[1]) + (Z_AFTER - Z_BEFORE) / 2]; }
+  const zRange = i => [zc[i] - (Z_BEFORE + Z_AFTER) / 2, zc[i] + (Z_BEFORE + Z_AFTER) / 2];
+
+  // ---------- グラフ ----------
+  function overRange() {
+    const dur = rec ? rec.x.length / rec.fs * 1000 : MAX_S * 1000;
+    if (!rec || mode === "two" || showAll) return [0, dur];
+    const a = msOf(Math.min(mk[0], mk[1])), b = msOf(Math.max(mk[0], mk[1]));
+    const lo = Math.max(0, a - 40), hi = Math.min(dur, Math.max(b + 60, a + 250));
+    return [lo, hi];
+  }
+
+  // 画面の 1 ピクセルごとの最大・最小（長い録音でも速く描く）
+  function envPts(x0, x1, cols) {
+    const top = [], bot = [];
+    if (!rec) return { top, bot };
+    const x = rec.x, n = x.length;
+    for (let c = 0; c < cols; c++) {
+      const ta = x0 + (x1 - x0) * c / cols, tb = x0 + (x1 - x0) * (c + 1) / cols;
+      const ia = Math.max(0, Math.floor(idxOf(ta))), ib = Math.min(n, Math.max(ia + 1, Math.ceil(idxOf(tb))));
+      let hi = -Infinity, lo = Infinity;
+      for (let i = ia; i < ib; i++) { if (x[i] > hi) hi = x[i]; if (x[i] < lo) lo = x[i]; }
+      if (hi === -Infinity) continue;
+      const tm = (ta + tb) / 2;
+      top.push({ x: tm, y: hi * 100 }); bot.push({ x: tm, y: lo * 100 });
+    }
+    return { top, bot };
+  }
+
+  function peakIn(x0, x1) {
+    if (!rec) return 0;
+    const ia = Math.max(0, Math.floor(idxOf(x0))), ib = Math.min(rec.x.length, Math.ceil(idxOf(x1)));
+    let m = 0;
+    for (let i = ia; i < ib; i++) { const a = Math.abs(rec.x[i]); if (a > m) m = a; }
+    return m * 100;
+  }
+
+  function drawMarker(cv, g, ms, color, label, handleY) {
+    const ctx = cv.getContext("2d");
+    const px = g.X(ms);
+    if (px < g.m.l - 1 || px > g.m.l + g.pw + 1) return;
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(px, g.m.t); ctx.lineTo(px, g.m.t + g.ph); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(px, handleY, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = `bold 14px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, px, handleY + 1);
+    ctx.restore();
+  }
+
+  function drawOver() {
+    const [x0, x1] = overRange();
+    const cols = Math.max(50, Math.round(overCv.clientWidth || 600));
+    const e = envPts(x0, x1, cols);
+    const Y = Math.max(0.5, peakIn(x0, x1) * 1.05) / gain;
+    geo.over = Lab.drawPlot(overCv, {
+      series: [{ pts: e.top, color: COL.wave, width: 1.2 }, { pts: e.bot, color: COL.wave, width: 1.2 }],
+      xRange: [x0, x1], yRange: [-Y, Y],
+      xLabel: { sym: "t", unit: "ms" }, yLabel: { text: "音のゆれ" },
+    });
+    if (!rec) return;
+    const g = geo.over, ctx = overCv.getContext("2d");
+    const a = g.X(msOf(mk[0])), b = g.X(msOf(mk[1]));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(g.m.l, g.m.t, g.pw, g.ph); ctx.clip();
+    ctx.fillStyle = COL.band;
+    ctx.fillRect(Math.min(a, b), g.m.t, Math.abs(b - a), g.ph);
+    ctx.restore();
+    drawMarker(overCv, g, msOf(mk[0]), COL.m1, "1", g.m.t + g.ph - 14);
+    drawMarker(overCv, g, msOf(mk[1]), COL.m2, "2", g.m.t + 16);
+    const dt = msOf(mk[1] - mk[0]);
+    ctx.save();
+    ctx.fillStyle = "#a8502f";
+    ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const mx = Math.min(Math.max((a + b) / 2, g.m.l + 50), g.m.l + g.pw - 50);
+    ctx.fillText(`${minus(dt.toFixed(1))} ms`, mx, g.m.t + g.ph / 2 - 8 > g.m.t + 34 ? g.m.t + 34 : g.m.t + 4);
+    ctx.restore();
+  }
+
+  function drawZoom(i) {
+    const cv = zCv[i];
+    const [x0, x1] = zRange(i);
+    const pts = [];
+    if (rec) {
+      const ia = Math.max(0, Math.floor(idxOf(x0))), ib = Math.min(rec.x.length - 1, Math.ceil(idxOf(x1)));
+      for (let k = ia; k <= ib; k++) pts.push({ x: msOf(k), y: rec.x[k] * 100 });
+    }
+    const Y = Math.max(0.3, peakIn(x0, x1) * 1.1);
+    geo.z[i] = Lab.drawPlot(cv, {
+      series: [{ pts, color: COL.wave, width: 1.3 }],
+      xRange: [x0, x1], yRange: [-Y, Y],
+      xLabel: { sym: "t", unit: "ms" }, yLabel: { text: "音のゆれ" },
+    });
+    if (rec) drawMarker(cv, geo.z[i], msOf(mk[i]), i ? COL.m2 : COL.m1, i ? "2" : "1", geo.z[i].m.t + geo.z[i].ph - 14);
+    $(i ? "m2Pos" : "m1Pos").textContent = rec ? `${i ? "②" : "①"} ${msOf(mk[i]).toFixed(2)} ms` : "—";
+  }
+
+  function drawAll() { drawOver(); drawZoom(0); drawZoom(1); }
+
+  // ---------- 印のドラッグ（グラフを直接なぞる） ----------
+  function localX(cv, e) { return e.clientX - cv.getBoundingClientRect().left; }
+
+  function moveMarker(i, ms) {
+    if (!rec) return;
+    const maxMs = msOf(rec.x.length - 1);
+    mk[i] = idxOf(Math.max(0, Math.min(maxMs, ms)));
+  }
+
+  function wireDrag(cv, which) {
+    cv.addEventListener("pointerdown", e => {
+      if (!rec) return;
+      const g = which === "over" ? geo.over : geo.z[which];
+      if (!g) return;
+      const px = localX(cv, e);
+      if (px < g.m.l - 20 || px > g.m.l + g.pw + 20) return;
+      let i;
+      if (which === "over") {
+        const dd = mk.map(s => Math.abs(g.X(msOf(s)) - px));
+        i = dd[0] <= dd[1] ? 0 : 1;
+        if (dd[i] > 30) return;
+      } else {
+        i = which;
+        moveMarker(i, g.xAt(px));
+      }
+      drag = { which, i };
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
+      e.preventDefault();
+      afterMove(false);
+    });
+    cv.addEventListener("pointermove", e => {
+      if (!drag || drag.which !== which) return;
+      const g = which === "over" ? geo.over : geo.z[which];
+      const [x0, x1] = which === "over" ? overRange() : zRange(which);
+      moveMarker(drag.i, Math.max(x0, Math.min(x1, g.xAt(localX(cv, e)))));
+      afterMove(false);
+      e.preventDefault();
+    });
+    const end = () => {
+      if (!drag || drag.which !== which) return;
+      const i = drag.i;
+      drag = null;
+      const [x0, x1] = zRange(i), t = msOf(mk[i]);
+      if (which === "over" || t < x0 + 3 || t > x1 - 3) { zc[i] = t + (Z_AFTER - Z_BEFORE) / 2; }
+      afterMove(true);
+    };
+    cv.addEventListener("pointerup", end);
+    cv.addEventListener("pointercancel", end);
+  }
+
+  function nudge(i, sign) {
+    if (!rec) return;
+    moveMarker(i, msOf(mk[i]) + sign * NUDGE_MS);
+    const [x0, x1] = zRange(i), t = msOf(mk[i]);
+    if (t < x0 + 2 || t > x1 - 2) zc[i] = t + (Z_AFTER - Z_BEFORE) / 2;
+    afterMove(true);
+  }
+
+  function afterMove() {
+    if (mode === "two") fillOwn();
+    drawAll();
+    updateResults();
+  }
+
+  // ---------- 結果 ----------
+  function ownDt() { return rec ? msOf(mk[1] - mk[0]) : NaN; }
+
+  function fillOwn() {
+    const v = ownDt();
+    const box = role === "A" ? taIn : tbIn;
+    if (Number.isFinite(v)) box.value = v.toFixed(2);
+  }
+
+  function currentDt() {
+    if (mode === "echo") return ownDt();
+    const ta = num(taIn.value), tb = num(tbIn.value);
+    return Number.isFinite(ta) && Number.isFinite(tb) ? ta - tb : NaN;
+  }
+
+  function updateResults() {
+    const d = readD(), T = readTemp();
+    const own = ownDt();
+    $("dtOut").textContent = Number.isFinite(own) ? minus(own.toFixed(2)) : "—";
+    $("ownOut").textContent = Number.isFinite(own) ? minus(own.toFixed(2)) : "—";
+    $("ownSub").textContent = role;
+    taIn.classList.toggle("own", role === "A");
+    tbIn.classList.toggle("own", role === "B");
+    const tau = currentDt();
+    $("tauOut").textContent = Number.isFinite(tau) && mode === "two" ? minus(tau.toFixed(2)) : "—";
+    const v = d > 0 && tau > 0 ? 2 * d / (tau / 1000) : NaN;
+    $("vOut").innerHTML = `<span class="q">v</span> = ${Number.isFinite(v) ? Math.round(v) : "—"}<small>m/s</small>`;
+    $("formula").innerHTML = Number.isFinite(v)
+      ? `<span class="q">v</span> = 2 × ${fmtNum(d)} m ÷ ${(tau / 1000).toFixed(4)} s`
+      : "";
+    if (Number.isFinite(T)) {
+      const th = 331.5 + 0.6 * T;
+      $("theoryOut").innerHTML = `気温 ${fmtNum(T)} ℃ の目安：<span class="q">v</span> = 331.5 + 0.6 × ${fmtNum(T)} = ${th.toFixed(1)} m/s` +
+        (Number.isFinite(v) ? `（測定値とのちがい ${minus(((v - th) / th * 100).toFixed(1))} %）` : "");
+    } else $("theoryOut").textContent = "";
+    $("addBtn").disabled = !Number.isFinite(v);
+    $("markInfo").innerHTML = rec
+      ? `① ${msOf(mk[0]).toFixed(2)} ms，② ${msOf(mk[1]).toFixed(2)} ms，` + (mode === "echo" ? 'Δ<span class="q">t</span>' : "後の音 − 先の音") + ` = ${minus(own.toFixed(2))} ms` + (rec.demo ? "（サンプルの音）" : "")
+      : "録音すると，音の立ち上がりを自動で見つけて印 ①② をつけます。";
+    updateHints(d, v, tau);
+  }
+
+  function fmtNum(v) { return String(Math.round(v * 100) / 100); }
+
+  function updateHints(d, v, tau) {
+    const h = [];
+    if (!(d > 0)) h.push("距離 d を数字で入れてください。");
+    else if (mode === "echo" && d < 10) h.push("壁に近すぎると，直接の音とはね返った音が重なります。d を 10 m 以上にしましょう。");
+    if (det && rec) {
+      if (det.reason === "quiet") h.push("音が小さすぎます。静かな所で，もっと強く（拍子木など）たたいてください。");
+      else if (det.reason === "one") h.push("音が 1 つしか見つかりません。遠くの人の音が小さすぎるか，2 回の音の間が短すぎます（0.5 秒以上あける）。");
+      if (det.clipped) h.push("音が大きすぎて波形の頭が切れています。たたく所をスマホから少しはなしてください。");
+      if (det.ok && det.weak) h.push(mode === "echo"
+        ? "はね返った音がはっきりしません。壁に正面を向けて，静かな所で測りましょう。② の位置を拡大図で確かめてください。"
+        : "後の音がはっきりしません。② の位置を拡大図で確かめてください。");
+      if (det.widened) h.push("d から考えた時間の範囲には，はね返った音が見つかりませんでした。d が正しいか確かめてください。");
+    }
+    if (mode === "two" && Number.isFinite(tau) && tau <= 0) h.push("T_A − T_B が 0 以下です。T_A の方が大きくなるはずなので，A・B の欄が入れかわっていないか確かめてください。".replace(/T_A/g, "TA").replace(/T_B/g, "TB"));
+    if (Number.isFinite(v) && (v < 250 || v > 450)) h.push("値が 340 m/s から大きくずれています。印の位置と d を確かめてください。");
+    $("hints").innerHTML = h.map(s => `<li>${s.replace(/\bd\b/g, '<span class="q">d</span>').replace(/\bTA\b/g, '<span class="q">T</span><sub>A</sub>').replace(/\bTB\b/g, '<span class="q">T</span><sub>B</sub>')}</li>`).join("");
+  }
+
+  function addRecord() {
+    const d = readD(), dt = currentDt(), T = readTemp();
+    if (!(d > 0 && dt > 0)) return;
+    let memo = rec && rec.demo ? "サンプル" : "";
+    if (mode === "two") memo = `TA=${num(taIn.value).toFixed(2)} TB=${num(tbIn.value).toFixed(2)}` + (memo ? " " + memo : "");
+    const row = { method: mode === "echo" ? "反響" : "2台", d: fmtNum(d), dt: dt.toFixed(2), temp: Number.isFinite(T) ? fmtNum(T) : "", memo };
+    // 中身のある最後の行のすぐ下に入れる（空の行が残っていればそこを使う）
+    let at = rows.length;
+    while (at > 0 && !rowFilled(rows[at - 1])) at--;
+    if (at < rows.length) rows[at] = row; else rows.push(row);
+    saveRows(); renderSheet();
+    $("addMsg").textContent = `${at + 1} 行目に記録しました。`;
+  }
+
+  // ---------- 記録表（表計算ソフト風） ----------
+  function rowFilled(r) { return !!r && KEYS.some(k => k !== "v" && String(r[k] || "").trim()); }
+  function rowV(r) {
+    const d = num(r.d), dt = num(r.dt);
+    return d > 0 && dt > 0 ? 2 * d / (dt / 1000) : NaN;
+  }
+  function saveRows() { try { localStorage.setItem(STORE, JSON.stringify(rows)); } catch (e) { /* 保存できなくてもよい */ } }
+  function loadRows() {
+    try { const a = JSON.parse(localStorage.getItem(STORE) || "[]"); if (Array.isArray(a)) rows = a.filter(r => r && typeof r === "object"); } catch (e) { rows = []; }
+  }
+  const esc = s => String(s === undefined || s === null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function renderSheet() {
+    while (rows.length < 3) rows.push({});
+    $("sheetBody").innerHTML = rows.map((r, ri) => `<tr><th>${ri + 1}</th>` + KEYS.map(k => k === "v"
+      ? `<td class="ro" data-v="${ri}">${fmt(rowV(r), 1)}</td>`
+      : `<td class="${TXT_KEYS[k] ? "txt" : ""}"><input type="text" ${TXT_KEYS[k] ? "" : 'inputmode="decimal"'} enterkeyhint="next" data-r="${ri}" data-k="${k}" value="${esc(r[k])}" aria-label="${ri + 1} 行目 ${k}"></td>`).join("") + "</tr>").join("");
+    updateAvg();
+  }
+
+  function updateAvg() {
+    const vs = rows.map(rowV).filter(Number.isFinite);
+    const ts = rows.map(r => num(r.temp)).filter(Number.isFinite);
+    if (!vs.length) { $("avgOut").innerHTML = ""; return; }
+    const mean = vs.reduce((a, b) => a + b, 0) / vs.length;
+    let s = `平均 <span class="q">v</span> = <b>${mean.toFixed(1)}</b> m/s（${vs.length} 回）`;
+    if (ts.length) {
+      const tm = ts.reduce((a, b) => a + b, 0) / ts.length, th = 331.5 + 0.6 * tm;
+      s += `<br><span style="color:var(--muted);font-size:.92rem">気温 ${tm.toFixed(1)} ℃ の目安 ${th.toFixed(1)} m/s とのちがい ${minus(((mean - th) / th * 100).toFixed(1))} %</span>`;
+    }
+    $("avgOut").innerHTML = s;
+  }
+
+  function focusCell(r, k) {
+    const el = $("sheetBody").querySelector(`input[data-r="${r}"][data-k="${k}"]`);
+    if (el) { el.focus(); try { el.select(); } catch (e) { /* なくてもよい */ } }
+  }
+
+  function wireSheet() {
+    const body = $("sheetBody");
+    body.addEventListener("input", e => {
+      const t = e.target;
+      if (!t.dataset || t.dataset.r === undefined) return;
+      const r = Number(t.dataset.r);
+      rows[r][t.dataset.k] = t.value;
+      const cell = body.querySelector(`td[data-v="${r}"]`);
+      if (cell) cell.textContent = fmt(rowV(rows[r]), 1);
+      updateAvg(); saveRows();
+    });
+    body.addEventListener("keydown", e => {
+      const t = e.target;
+      if (t.dataset.r === undefined) return;
+      const r = Number(t.dataset.r), k = t.dataset.k;
+      if (e.key === "Enter" || (e.key === "ArrowDown" && !e.isComposing) || (e.key === "ArrowUp" && !e.isComposing)) {
+        if (e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        const up = e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey);
+        let nr = up ? r - 1 : r + 1;
+        if (nr < 0) return;
+        if (nr >= rows.length) { rows.push({}); saveRows(); renderSheet(); }
+        focusCell(nr, k);
+      }
+    });
+    body.addEventListener("paste", e => {
+      const t = e.target;
+      if (t.dataset.r === undefined) return;
+      const text = (e.clipboardData || window.clipboardData).getData("text");
+      if (!/[\t\n]/.test(text.trim())) return;
+      e.preventDefault();
+      const editable = KEYS.filter(k => k !== "v");
+      const c0 = editable.indexOf(t.dataset.k);
+      const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n");
+      lines.forEach((line, li) => {
+        const r = Number(t.dataset.r) + li;
+        while (rows.length <= r) rows.push({});
+        line.split("\t").forEach((val, ci) => { const k = editable[c0 + ci]; if (k) rows[r][k] = val.trim(); });
+      });
+      saveRows(); renderSheet();
+    });
+    $("rowAddBtn").addEventListener("click", () => { rows.push({}); saveRows(); renderSheet(); focusCell(rows.length - 1, "d"); });
+    $("rowDelBtn").addEventListener("click", () => { if (rows.length) rows.pop(); saveRows(); renderSheet(); });
+    $("sheetClearBtn").addEventListener("click", () => {
+      if (rows.some(rowFilled) && !window.confirm("記録表を空にしますか？")) return;
+      rows = []; saveRows(); renderSheet(); $("addMsg").textContent = "";
+    });
+  }
+
+  // ---------- 保存 ----------
+  function exportData() {
+    const list = rows.map((r, i) => ({ r, i })).filter(o => rowFilled(o.r));
+    if (!list.length) return null;
+    const numOrNull = v => { const n = num(v); return Number.isFinite(n) ? n : null; };
+    const out = list.map(({ r, i }) => {
+      const v = rowV(r);
+      return [i + 1, r.method || null, numOrNull(r.d), numOrNull(r.dt), Number.isFinite(v) ? Number(v.toFixed(1)) : null, numOrNull(r.temp), r.memo || null];
+    });
+    const valid = out.filter(o => o[4] !== null);
+    return {
+      base: "音の速さ",
+      header: ["回", "方法", "d [m]", "Δt [ms]", "v [m/s]", "気温 t [℃]", "メモ"],
+      rows: out,
+      charts: valid.length ? [{ title: "測定ごとの音の速さ", x: { col: 0, text: "回" }, y: { sym: "v", unit: "m/s" },
+        series: [{ name: "v", col: 4, color: "#d97757" }], line: false }] : [],
+      series: [{ name: "音の速さ", sym: "v", sub: "", unit: "m/s", dt: null, t: valid.map(o => o[0]), y: valid.map(o => o[4]) }],
+      meta: { formula: "v = 2d / Δt（2 台法の Δt は T_A − T_B）", rows: out.map(o => ({ n: o[0], method: o[1], d_m: o[2], dt_ms: o[3], v_m_s: o[4], temp_c: o[5], memo: o[6] })) },
+    };
+  }
+
+  // ---------- 切り替え ----------
+  function setMode(m) {
+    mode = m === "two" ? "two" : "echo";
+    document.body.dataset.mode = mode;
+    $(mode === "two" ? "modeTwo" : "modeEcho").checked = true;
+    if (rec && !recording) analyze();
+    else { drawAll(); updateResults(); }
+  }
+
+  function setGain(g, redraw) {
+    gain = [1, 4, 16].includes(g) ? g : 1;
+    document.querySelectorAll('input[name="gain"]').forEach(r => { r.checked = Number(r.value) === gain; });
+    if (redraw !== false) drawOver();
+  }
+
+  function wire() {
+    document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => setMode(r.value)));
+    document.querySelectorAll('input[name="role"]').forEach(r => r.addEventListener("change", () => {
+      role = r.value;
+      if (rec) fillOwn();
+      updateResults();
+    }));
+    document.querySelectorAll('input[name="gain"]').forEach(r => r.addEventListener("change", () => setGain(Number(r.value))));
+    recBtn.addEventListener("click", startRec);
+    stopBtn.addEventListener("click", () => finishRec(false));
+    $("demoBtn").addEventListener("click", demo);
+    $("redetectBtn").addEventListener("click", analyze);
+    $("rangeBtn").addEventListener("click", () => {
+      showAll = !showAll;
+      $("rangeBtn").textContent = showAll ? "音の所を拡大" : "録音全体を見る";
+      drawOver();
+    });
+    [["m1L", 0, -1], ["m1R", 0, 1], ["m2L", 1, -1], ["m2R", 1, 1]].forEach(([id, i, s]) => $(id).addEventListener("click", () => nudge(i, s)));
+    [dIn, tempIn, taIn, tbIn].forEach(el => el.addEventListener("input", updateResults));
+    [dIn, tempIn, taIn, tbIn].forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) el.blur(); }));
+    $("addBtn").addEventListener("click", addRecord);
+    wireDrag(overCv, "over");
+    wireDrag(zCv[0], 0);
+    wireDrag(zCv[1], 1);
+    wireSheet();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") { if (recording) finishRec(true); return; }
+      if (actx && actx.state !== "running" && stream) actx.resume().catch(() => {});
+      if (stream) requestWake();
+    });
+    window.addEventListener("pagehide", () => { if (stream) teardownMic(); });
+    window.addEventListener("resize", drawAll);
+    Lab.wireExport($("exportCard"), exportData, "soundspeed202612");
+  }
+
+  // ---------- 初期化（上で定義したものだけを使う） ----------
+  function init() {
+    wire();
+    loadRows();
+    renderSheet();
+    let m = null;
+    try { const q = new URLSearchParams(location.search).get("mode"); m = q === "two" || q === "echo" ? q : null; } catch (e) { m = null; }
+    setMode(m || "echo");
+  }
+  init();
+})();
+</script>
+</body>
+</html>
