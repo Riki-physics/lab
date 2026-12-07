@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<!--
+  ストロボ写真で運動を調べる（中学校向け，202612）
+  撮った動画から一定時間 Δt ごとのコマを抜き出し，重ね写し（ストロボ写真）をつくる。重ね写しの上に目印を置くと，Δt ごとの移動距離と速さの表，
+  テープを並べたグラフ（記録テープの代わり）ができる。中3「運動の規則性」「力学的エネルギー」向け。
+  背景は抜き出したコマの中央値でつくり，背景と違う部分（動いた物体）だけを重ねる。動画の書き出しは WebCodecs（H.264）と，このページの中の MP4 組み立てで行う（外部ライブラリなし）。
+  WebCodecs が使えないときは MediaRecorder で録画する。処理はすべて端末の中で行い，動画は外へ送らない。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>【中学校】ストロボ写真で運動を調べる</title>
+<style>
+  /* ---------- 共通デザイン（202611 版の計測ツール） ---------- */
+  :root {
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f4f3ee;
+    --ink: #141413; --ink-2: #3d3d3a; --muted: #73726c;
+    --line: #e8e6dc; --line-strong: #d6d3c7;
+    --accent: #d97757; --accent-ink: #a8502f; --accent-soft: #f7ebe4;
+    --ok: #3f7d4e; --warn: #b4541f; --radius: 14px;
+    --blue: #3b6fb6;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", Georgia, serif;
+    --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-feature-settings: "palt"; line-height: 1.6; }
+  .page { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+  .hero { margin-bottom: 22px; }
+  .school-badge { display: inline-block; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; background: #e3eaf5; color: #2b4a7a; border-radius: 999px; padding: 3px 12px; margin-bottom: 10px; }
+  .eyebrow { font-size: 0.78rem; letter-spacing: 0.14em; color: var(--accent-ink); font-weight: 600; margin-bottom: 6px; }
+  .hero h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.3; margin: 0 0 8px; letter-spacing: 0.02em; }
+  .lede { margin: 0; color: var(--ink-2); max-width: 46em; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 20px; margin-bottom: 16px; }
+  .card-title { display: flex; align-items: baseline; gap: 10px; font-size: 1.02rem; font-weight: 700; margin: 0 0 12px; flex-wrap: wrap; }
+  .card-title .step { font-family: var(--serif); font-size: 0.82rem; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; padding: 1px 10px; font-weight: 600; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn { appearance: none; font: inherit; font-size: 0.98rem; font-weight: 600; padding: 10px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; transition: background 0.15s ease, transform 0.05s ease; -webkit-tap-highlight-color: transparent; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2b2b29; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.accent:hover:not(:disabled) { background: #c96a4b; }
+  .btn.ghost { background: transparent; }
+  .btn.small { font-size: 0.86rem; padding: 6px 12px; min-height: 36px; }
+  .btn.big { font-size: 1.08rem; padding: 13px 26px; }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--ink-2); background: var(--surface-2); border-radius: 999px; padding: 5px 14px; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
+  .status.live::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .status.done::before { background: var(--ok); }
+  .status.err::before { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  .stat { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .stat-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+  .stat-value { font-size: clamp(1.3rem, 3.6vw, 1.7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .stat-value small { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .note { font-size: 0.88rem; color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+  .howto { margin: 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.94rem; line-height: 1.8; }
+  .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
+  .up { font-family: "Times New Roman", Times, serif; font-size: 1.08em; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field > span { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+  .field input[type="number"], .field input[type="text"], .field select { font: inherit; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; font-variant-numeric: tabular-nums; }
+  .field .sub { font-size: 0.8rem; color: var(--muted); }
+  input:focus-visible, select:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+  .seg label { display: inline-flex; position: relative; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label > span { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--ink-2); }
+  .drop { display: block; border: 2px dashed var(--line-strong); border-radius: 12px; padding: 22px 16px; text-align: center; color: var(--ink-2); cursor: pointer; background: var(--surface-2); }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop input { display: none; }
+  .cam-hint { font-size: 0.86rem; color: var(--ink-2); flex: 1 1 16em; }
+  .media { display: block; width: 100%; max-height: 56vh; background: #1d1d1b; border-radius: 10px; }
+  .pic { display: block; width: 100%; height: auto; margin: 0 auto; background: #1d1d1b; border-radius: 10px; }
+  #mCanvas { cursor: crosshair; }
+  #mCanvas.tool-mark, #mCanvas.tool-ruler { touch-action: none; }
+  .cam-stage { position: relative; background: #1d1d1b; border-radius: 10px; overflow: hidden; }
+  .cam-stage video { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
+  .rec-badge { position: absolute; left: 10px; top: 10px; background: rgba(180, 30, 30, 0.88); color: #fff; font-weight: 700; border-radius: 999px; padding: 4px 12px; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width 0.1s linear; }
+  .stepper { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .stepper .info { font-size: 0.92rem; color: var(--ink-2); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .sub-title { font-size: 0.95rem; font-weight: 700; margin: 18px 0 8px; color: var(--ink); }
+  .hidden { display: none !important; }
+  details.more > summary { cursor: pointer; font-weight: 700; font-size: 1.02rem; list-style: none; display: flex; gap: 10px; align-items: center; min-height: 44px; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary::after { content: "＋ 開く"; margin-left: auto; font-size: 0.82rem; color: var(--muted); font-weight: 600; flex: none; }
+  details.more[open] > summary::after { content: "− 閉じる"; }
+  details.more[open] > summary { margin-bottom: 12px; }
+  details.inner > summary { font-size: 0.95rem; }
+  details.more h3 { font-size: 0.98rem; margin: 14px 0 6px; }
+  details.more ul { margin: 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.92rem; line-height: 1.8; }
+  .tipgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) { .tipgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tip { margin: 0; background: var(--surface-2); border-radius: 12px; padding: 10px; text-align: center; }
+  .tip svg { width: 100%; height: auto; display: block; }
+  .tip figcaption { font-size: 0.86rem; color: var(--ink-2); margin-top: 6px; line-height: 1.5; }
+  .tip figcaption b { display: block; color: var(--ink); }
+  .chart { width: 100%; height: 280px; display: block; }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--surface); }
+  .sheet-wrap { overflow: auto; max-height: 360px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; }
+  table.sheet { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; min-width: 100%; }
+  table.sheet th, table.sheet td { border: 1px solid #d6d3c7; padding: 4px 10px; height: 30px; text-align: right; white-space: nowrap; }
+  table.sheet thead th { background: #efeee8; color: var(--ink-2); font-weight: 600; text-align: center; position: sticky; top: 0; z-index: 1; font-size: 0.84rem; }
+  table.sheet .rn { background: #efeee8; color: var(--muted); text-align: center; width: 2.6em; font-weight: 500; font-size: 0.82rem; }
+  table.sheet td.empty { color: var(--muted); text-align: center; }
+  .fname { font-family: ui-monospace, Menlo, monospace; font-size: 0.84rem; word-break: break-all; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+  .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 0.88em; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hero">
+    <div class="school-badge">中学校 3年 理科</div>
+    <div class="eyebrow">スマホ実験 · 動画 · 運動の規則性／力学的エネルギー</div>
+    <h1>ストロボ写真で運動を調べる</h1>
+    <p class="lede">動いている物体を動画で撮り，一定時間 Δ<span class="q">t</span> ごとの位置を1枚に重ね写しにします。重ね写しの上に目印を置くと，Δ<span class="q">t</span> ごとの移動距離と速さが表とグラフになります（記録タイマーのテープの代わり）。動画はこの端末の中だけで処理し，外へは送りません。</p>
+  </header>
+
+  <!-- ① 動画 -->
+  <section class="card">
+    <h2 class="card-title"><span class="step">1</span>動画を用意する</h2>
+    <div class="btn-row" style="margin-bottom:12px">
+      <button class="btn accent" id="camOpen" type="button">その場でカメラで撮る</button>
+      <label class="btn hidden" id="camFileBtn" for="camFile">カメラアプリで撮る</label>
+      <input type="file" id="camFile" accept="video/*" capture="environment" hidden>
+      <span class="cam-hint" id="camHint">このページの中で撮って，そのまま重ね写しにできます。スローモーションで撮るときは，カメラアプリで撮ってから下の欄で選びます。</span>
+    </div>
+    <div id="camBox" class="hidden" style="margin-bottom:14px">
+      <div class="cam-stage"><video id="camVideo" playsinline muted autoplay></video><div class="rec-badge hidden" id="recBadge">● 録画中 <span id="recTime">0.0</span> 秒</div></div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn accent big" id="recBtn" type="button" disabled>● 撮る</button>
+        <button class="btn" id="flipBtn" type="button" disabled>前後のカメラを切り替え</button>
+        <button class="btn ghost" id="camClose" type="button">カメラを閉じる</button>
+        <span class="status" id="camStatus">カメラを準備しています</span>
+      </div>
+      <p class="note">スマホを固定してから「● 撮る」を押し，物体を動かします。動き終わったら「■ 止める」を押すと，撮った動画がそのまま読み込まれます。</p>
+    </div>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*">
+      <div>撮った動画をここにドロップするか，タップして選んでください（MP4・MOV など）</div>
+    </label>
+    <div id="srcBox" class="hidden" style="margin-top:14px">
+      <video id="video" class="media" controls playsinline muted preload="auto"></video>
+      <div class="grid-4" style="margin-top:12px">
+        <div class="stat"><div class="stat-label">1秒間のコマ数</div><div class="stat-value" id="sFps">—<small>fps</small></div></div>
+        <div class="stat"><div class="stat-label">1コマの時間</div><div class="stat-value" id="sFrame">—<small>s</small></div></div>
+        <div class="stat"><div class="stat-label">動画の長さ</div><div class="stat-value" id="sDur">—<small>s</small></div></div>
+        <div class="stat"><div class="stat-label">画面の大きさ</div><div class="stat-value" id="sSize">—</div></div>
+      </div>
+      <p class="note" id="fpsNote"></p>
+    </div>
+    <details class="more inner" style="margin-top:12px">
+      <summary><span class="card-title" style="margin:0"><span class="step">コツ</span>きれいに重ねる撮り方</span></summary>
+      <div class="tipgrid">
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <line x1="14" y1="100" x2="146" y2="100" stroke="#bfbcb0" stroke-width="2"/>
+            <line x1="62" y1="100" x2="72" y2="58" stroke="#3d3d3a" stroke-width="2.5"/><line x1="82" y1="100" x2="72" y2="58" stroke="#3d3d3a" stroke-width="2.5"/><line x1="102" y1="100" x2="72" y2="58" stroke="#3d3d3a" stroke-width="2.5"/>
+            <rect x="54" y="18" width="36" height="40" rx="5" fill="#fff" stroke="#141413" stroke-width="2.5"/>
+            <circle cx="72" cy="26" r="3" fill="#141413"/>
+          </svg>
+          <figcaption><b>カメラを固定する</b>三脚やスタンドで立て，撮っている間は動かさない</figcaption>
+        </figure>
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <path d="M14 92 L146 60" stroke="#3d3d3a" stroke-width="3"/>
+            <rect x="40" y="70" width="26" height="14" rx="3" fill="#d97757" transform="rotate(-13.6 53 77)"/>
+            <rect x="96" y="57" width="26" height="14" rx="3" fill="#d97757" opacity="0.55" transform="rotate(-13.6 109 64)"/>
+            <rect x="60" y="8" width="40" height="26" rx="5" fill="#fff" stroke="#141413" stroke-width="2.5"/>
+            <circle cx="80" cy="21" r="6" fill="none" stroke="#141413" stroke-width="2"/>
+            <path d="M80 36 L80 52" stroke="#3b6fb6" stroke-width="2" stroke-dasharray="4 3"/>
+          </svg>
+          <figcaption><b>真横から撮る</b>動く向きに対してカメラを直角に向ける。斜めだと間隔が縮んで写る</figcaption>
+        </figure>
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <rect x="14" y="62" width="132" height="16" fill="#f2c94c" stroke="#a8502f" stroke-width="1.5"/>
+            <g stroke="#a8502f" stroke-width="1.5">
+              <line x1="24" y1="62" x2="24" y2="72"/><line x1="44" y1="62" x2="44" y2="68"/><line x1="64" y1="62" x2="64" y2="72"/><line x1="84" y1="62" x2="84" y2="68"/><line x1="104" y1="62" x2="104" y2="72"/><line x1="124" y1="62" x2="124" y2="68"/>
+            </g>
+            <rect x="52" y="30" width="34" height="18" rx="3" fill="#d97757"/>
+            <circle cx="60" cy="50" r="5" fill="#3d3d3a"/><circle cx="78" cy="50" r="5" fill="#3d3d3a"/>
+            <text x="80" y="98" text-anchor="middle" font-size="11" fill="#3d3d3a">運動と同じ面に置く</text>
+          </svg>
+          <figcaption><b>ものさしも一緒に写す</b>目印の間隔を cm で測るときの基準になる</figcaption>
+        </figure>
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <circle cx="80" cy="44" r="18" fill="#f2c94c" stroke="#d9a520" stroke-width="2"/>
+            <g stroke="#d9a520" stroke-width="3" stroke-linecap="round">
+              <line x1="80" y1="8" x2="80" y2="18"/><line x1="80" y1="70" x2="80" y2="80"/><line x1="44" y1="44" x2="54" y2="44"/><line x1="106" y1="44" x2="116" y2="44"/>
+              <line x1="55" y1="19" x2="62" y2="26"/><line x1="98" y1="62" x2="105" y2="69"/><line x1="105" y1="19" x2="98" y2="26"/><line x1="62" y1="62" x2="55" y2="69"/>
+            </g>
+            <text x="80" y="100" text-anchor="middle" font-size="11" fill="#3d3d3a">背景は無地・明るく</text>
+          </svg>
+          <figcaption><b>明るい所で，背景は無地に</b>暗いと物体がぶれる。人が後ろを通らないように</figcaption>
+        </figure>
+      </div>
+      <p class="note">重ね写しは，抜き出したコマから「動かない背景」を求め，背景と色が違う部分（動いた物体）だけを重ねます。カメラが動くと背景まで重なって汚れます。速い物体（落下など）はぶれやすいので，明るい所で撮るか，スローモーションで撮ります。</p>
+    </details>
+  </section>
+
+  <!-- ② 間隔 -->
+  <section class="card">
+    <h2 class="card-title"><span class="step">2</span><span>一定時間 Δ<span class="q">t</span> と範囲を決める</span></h2>
+    <div class="btn-row">
+      <span style="font-size:0.84rem;color:var(--muted);font-weight:600">何秒ごとに重ねるか</span>
+      <div class="seg" role="radiogroup" aria-label="一定時間">
+        <label><input type="radio" name="preset" value="0.05"><span>0.05 秒ごと</span></label>
+        <label><input type="radio" name="preset" value="0.1" checked><span>0.1 秒ごと</span></label>
+        <label><input type="radio" name="preset" value="0.2"><span>0.2 秒ごと</span></label>
+      </div>
+    </div>
+    <div class="grid-4" style="margin-top:14px">
+      <div class="stat"><div class="stat-label">一定時間 Δ<span class="q">t</span></div><div class="stat-value" id="sDt">—<small>s</small></div></div>
+      <div class="stat"><div class="stat-label">何コマごとに抜き出すか</div><div class="stat-value" id="sN">—<small>コマ</small></div></div>
+      <div class="stat"><div class="stat-label">重ねる枚数</div><div class="stat-value" id="sCount">—<small>枚</small></div></div>
+      <div class="stat"><div class="stat-label">記録タイマーなら</div><div class="stat-value" id="sTape" style="font-size:1rem;line-height:1.5">—</div></div>
+    </div>
+    <p class="note">Δ<span class="q">t</span> = 0.1 s は，1秒間に 60 回打つ記録タイマーの 6 打点ぶん（50 回なら 5 打点ぶん）にあたります。教科書の「0.1 秒ごとに切ったテープ」と同じ間隔です。</p>
+
+    <div class="sub-title">使う範囲（物体が動いている所だけにすると，重ね写しが見やすくなります）</div>
+    <div class="grid-2">
+      <div class="field">
+        <span>開始 [s]</span>
+        <input type="number" id="t0In" min="0" step="any" value="0" disabled>
+        <button class="btn small" id="t0Now" type="button" disabled style="margin-top:4px">いまの再生位置を開始にする</button>
+      </div>
+      <div class="field">
+        <span>終了 [s]</span>
+        <input type="number" id="t1In" min="0" step="any" disabled>
+        <button class="btn small" id="t1Now" type="button" disabled style="margin-top:4px">いまの再生位置を終了にする</button>
+      </div>
+    </div>
+
+    <details class="more inner" style="margin-top:14px">
+      <summary>くわしい設定</summary>
+      <div class="grid-3">
+        <label class="field"><span>動画のコマ数 [fps]</span><input type="number" id="fpsIn" min="1" step="any" disabled><span class="sub">読み取った値。違うときは直します。</span></label>
+        <label class="field"><span>撮影時のコマ数 [fps]</span><input type="number" id="capIn" min="1" step="any" disabled><span class="sub">ふつうは同じ。スロー動画は撮影時の値（240 など）。</span></label>
+        <label class="field"><span>何コマごとに抜き出すか</span><input type="number" id="nIn" min="1" step="1" value="3" disabled><span class="sub" id="nSub"></span></label>
+        <label class="field"><span>重ねるときの感度（差のしきい値）</span><input type="number" id="thIn" min="1" max="255" step="1" value="40"><span class="sub">背景が汚れるときは大きく，物体が薄いときは小さく。</span></label>
+        <label class="field"><span>重ねる枚数の上限</span><input type="number" id="maxIn" min="2" max="400" step="1" value="120"></label>
+      </div>
+    </details>
+  </section>
+
+  <!-- ③ 重ね写し -->
+  <section class="card">
+    <h2 class="card-title"><span class="step">3</span>重ね写しをつくる</h2>
+    <div class="btn-row">
+      <button class="btn accent big" id="runBtn" type="button" disabled>重ね写しをつくる</button>
+      <button class="btn" id="stopBtn" type="button" disabled>中止</button>
+      <span class="status" id="status">動画を読み込んでください</span>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <div id="viewBox" class="hidden" style="margin-top:14px">
+      <canvas id="view" class="pic" aria-label="重ね写し"></canvas>
+      <div class="stepper">
+        <button class="btn small" id="prevBtn" type="button" aria-label="1枚もどる">◀</button>
+        <button class="btn small" id="nextBtn" type="button" aria-label="1枚進む">▶</button>
+        <button class="btn small" id="playBtn" type="button">順に重ねて見せる</button>
+        <button class="btn small" id="allBtn" type="button">全部重ねる</button>
+        <span class="info" id="stepInfo"></span>
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn primary" id="pngBtn" type="button">重ね写しの写真（PNG）を保存</button>
+      </div>
+
+      <details class="more inner" style="margin-top:14px">
+        <summary>動画（MP4）で保存する</summary>
+        <div class="btn-row">
+          <div class="seg" role="radiogroup" aria-label="動画の形">
+            <label><input type="radio" name="vmode" value="strobe" checked><span>重ね写し</span></label>
+            <label><input type="radio" name="vmode" value="step"><span>コマ送り</span></label>
+          </div>
+          <label class="field" style="min-width:140px"><span>再生の速さ</span>
+            <select id="speedIn"><option value="1">実時間（等倍）</option><option value="0.5">1/2 倍</option><option value="0.25" selected>1/4 倍</option><option value="0.1">1/10 倍</option></select>
+          </label>
+        </div>
+        <div class="btn-row" style="margin-top:10px">
+          <label class="check"><input type="checkbox" id="labelIn" checked> 隅に Δ<span class="q">t</span> と <span class="q">t</span> を書き込む</label>
+          <label class="check"><input type="checkbox" id="holdIn" checked> 最後のコマを1秒止める</label>
+        </div>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn" id="vidBtn" type="button">動画をつくる</button>
+          <span class="status" id="vStatus">まだつくっていません</span>
+        </div>
+        <div class="bar"><div id="vBar"></div></div>
+        <video id="outVideo" class="media hidden" controls playsinline loop style="margin-top:12px"></video>
+        <div id="outBox" class="hidden">
+          <div class="fname" id="outName"></div>
+          <div class="btn-row" style="margin-top:10px"><a class="btn primary" id="dlBtn" download>動画を保存</a></div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ④ 測る -->
+  <section class="card">
+    <h2 class="card-title"><span class="step">4</span><span>Δ<span class="q">t</span> ごとの間隔を測る（記録テープの代わり）</span></h2>
+    <ol class="howto">
+      <li>「自動で目印を置く」を押すと，Δ<span class="q">t</span> ごとの物体の位置に番号つきの目印が付きます。ずれている目印は指でドラッグして直します（物体の同じ所，たとえば前の端にそろえる）。</li>
+      <li>写っているものさしの両はしに「ものさし」の線を合わせ，長さを入れると，間隔が cm で出ます。</li>
+      <li>表とグラフで，Δ<span class="q">t</span> ごとの移動距離がどう変わるかを見ます。</li>
+    </ol>
+    <p class="note" id="mEmpty">③で重ね写しをつくると，ここに出ます。</p>
+    <div id="mBox" class="hidden">
+      <div class="btn-row" style="margin-top:12px">
+        <div class="seg" role="radiogroup" aria-label="画像をタップしたとき">
+          <label><input type="radio" name="tool" value="mark" checked><span>目印を置く</span></label>
+          <label><input type="radio" name="tool" value="ruler"><span>ものさしを合わせる</span></label>
+          <label><input type="radio" name="tool" value="none"><span>画面を動かす</span></label>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn" id="autoBtn" type="button">自動で目印を置く</button>
+        <button class="btn" id="undoBtn" type="button">最後の目印を消す</button>
+        <button class="btn ghost" id="clearBtn" type="button">目印を全部消す</button>
+        <label class="field" style="width:11em"><span>ものさしの長さ [cm]</span><input type="number" id="rulerIn" min="0" step="any" placeholder="例：30"></label>
+      </div>
+      <canvas id="mCanvas" class="pic tool-mark" style="margin-top:12px" aria-label="目印を置く重ね写し"></canvas>
+      <p class="note" id="mHint">「目印を置く」のときは，画像をタップすると次の番号の目印が付きます（時間の順に，1コマに1つずつ）。目印や，ものさしの両はしはドラッグで動かせます。</p>
+      <div class="grid-2" style="margin-top:14px">
+        <div>
+          <div class="sheet-wrap"><table class="sheet" id="mTable"></table></div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn small" id="tsvBtn" type="button">表をコピー（表計算ソフトに貼れる形）</button>
+            <button class="btn small" id="mPngBtn" type="button">目印入りの写真を保存</button>
+          </div>
+          <p class="note" id="copyMsg"></p>
+        </div>
+        <div>
+          <div class="chart-box"><canvas class="chart" id="tapeChart"></canvas></div>
+          <p class="note">Δ<span class="q">t</span> ごとの移動距離を，テープを切って左から順にはり並べたように表したグラフです。テープの長さは，その間の平均の速さに比例します。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 先生へ -->
+  <section class="card">
+    <details class="more">
+      <summary><span class="step" style="font-family:var(--serif);font-size:.82rem;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 10px">先生へ</span>授業での使い方</summary>
+      <h3>中学 3 年「運動の規則性」</h3>
+      <ul>
+        <li>斜面を下る台車：Δ<span class="q">t</span> = 0.1 s で重ね写しにし，目印を台車の前の端にそろえると，Δ<span class="q">t</span> ごとの移動距離がほぼ一定の割合で増えることが表とテープのグラフで分かります。斜面の角度を変えて，増え方を比べます。</li>
+        <li>水平面の等速直線運動：手で押し出した台車やドライアイス・ホバーの物体。間隔がほぼ一定になることを確かめます。</li>
+        <li>落下：速いので，0.05 s ごと，またはスローモーション（240 fps など）で撮ります。スロー動画を書き出したファイルは「くわしい設定」の「撮影時のコマ数」に撮影の設定を入れると，実際の時間の Δ<span class="q">t</span> になります。</li>
+        <li>記録タイマーとの対応：60 Hz の記録タイマーなら 6 打点，50 Hz なら 5 打点で 0.1 s です。テープの実験と並べて，同じグラフになることを確かめさせるのも有効です。</li>
+      </ul>
+      <h3>中学 3 年「力学的エネルギー」</h3>
+      <ul>
+        <li>振り子：おもりをはなした高さと，反対側で上がる高さがほぼ同じになることが重ね写しで一目で分かります。最下点付近で間隔が広い（速い），両端で狭い（遅い）ことも読み取れます。</li>
+        <li>斜面から転がした球が水平面で進む距離など，高さと速さの関係を見る導入にも使えます。</li>
+      </ul>
+      <h3>うまくいかないとき</h3>
+      <ul>
+        <li>背景まで重なって汚れる：カメラが動いています。固定して撮り直すか，「くわしい設定」の感度の数を大きくします。</li>
+        <li>物体がうすい・欠ける：背景と物体の色が近いと消えます。背景に無地の紙を置くか，感度の数を小さくします。</li>
+        <li>止まっている間の物体は背景として扱われるので，動き出す前の位置もそのまま写ります。</li>
+        <li>動画（MP4）の書き出しは WebCodecs を使い，このページの中で MP4 に組み立てます（外部の読み込みなし）。使えないブラウザでは録画（実時間かかる，WebM になることがあります）に切り替えます。</li>
+        <li>iPhone・iPad で保存したファイルは「ファイル」App の「ダウンロード」に入ります。</li>
+      </ul>
+      <h3>ほかの学校段階の版</h3>
+      <ul>
+        <li><a href="strobo_es202612.html">小学生向け（動きをかさねて見よう）</a>：小3「風とゴムの力の働き」，小5「振り子の運動」向け。文はひらがな中心，機能をしぼった版です。</li>
+        <li><a href="strobo202612.html">高校向け（ストロボ動画メーカー）</a>：コマ数・Δ<span class="q">t</span> をくわしく設定できる版です。</li>
+      </ul>
+    </details>
+  </section>
+
+  <p class="site-foot">物理実験ツール · 2026年12月版 · strobo_jh202612</p>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  /* ---------- 状態（init より前にすべて宣言） ---------- */
+  const $ = (id) => document.getElementById(id);
+  const video = $("video");
+  const work = document.createElement("canvas");
+  const wctx = work.getContext("2d", { willReadFrequently: true });
+  const view = $("view"), vctx = view.getContext("2d");
+  const mCanvas = $("mCanvas"), mctx = mCanvas.getContext("2d");
+  const SNAP = [15, 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 90, 100, 119.88, 120, 180, 239.76, 240, 480, 960];
+  const MAX_SIDE = 1280;
+  let srcFile = null, srcUrl = null, outUrl = null, duration = 0, busy = false, stopReq = false;
+  let res = null;            // 重ね写しの結果 { W, H, bg(canvas), patches[], s(設定) }
+  let stepK = -1, playTimer = null;
+  let marks = [];            // 目印 [{x, y, f}]（f はコマ番号）
+  let ruler = null;          // { a:{x,y}, b:{x,y} }
+  let drag = null;
+  let camStream = null, camFacing = "environment", recorder = null, recParts = [], recT0 = 0, recTimer = null;
+
+  /* ---------- 表示の補助 ---------- */
+  const fmt = (x, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : "—");
+  const fmtDt = (x) => (Number.isFinite(x) ? String(parseFloat(x.toFixed(3))) : "—");
+  function setStat(id, val, unit) { $(id).innerHTML = val + (unit ? "<small>" + unit + "</small>" : ""); }
+  function setStatus(el, text, cls) { const s = $(el); s.textContent = text; s.className = "status" + (cls ? " " + cls : ""); }
+  function fpsText(f) { if (!Number.isFinite(f)) return "—"; return Math.abs(f - Math.round(f)) < 0.005 ? String(Math.round(f)) : f.toFixed(2); }
+  function snapFps(f) { let best = null; for (const s of SNAP) { const e = Math.abs(f - s) / s; if (e < 0.01 && (!best || e < best.e)) best = { s, e }; } return best ? best.s : Math.round(f * 100) / 100; }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------- MP4 / MOV からコマ数を読む（moov → trak → stts） ---------- */
+  async function readBytes(file, start, len) { return new DataView(await file.slice(start, start + len).arrayBuffer()); }
+  async function findTopBox(file, name) {
+    let off = 0;
+    while (off + 8 <= file.size) {
+      const h = await readBytes(file, off, 16);
+      let size = h.getUint32(0), hdr = 8;
+      const type = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+      if (size === 1) { size = Number(h.getBigUint64(8)); hdr = 16; } else if (size === 0) size = file.size - off;
+      if (size < 8) return null;
+      if (type === name) return { off, size, hdr };
+      off += size;
+    }
+    return null;
+  }
+  function childBoxes(dv, start, end) {
+    const list = []; let off = start;
+    while (off + 8 <= end) {
+      let size = dv.getUint32(off), hdr = 8;
+      const type = String.fromCharCode(dv.getUint8(off + 4), dv.getUint8(off + 5), dv.getUint8(off + 6), dv.getUint8(off + 7));
+      if (size === 1) { size = Number(dv.getBigUint64(off + 8)); hdr = 16; } else if (size === 0) size = end - off;
+      if (size < 8 || off + size > end) break;
+      list.push({ type, start: off + hdr, end: off + size }); off += size;
+    }
+    return list;
+  }
+  const child = (dv, box, type) => childBoxes(dv, box.start, box.end).find((b) => b.type === type);
+  async function fpsFromContainer(file) {
+    const moov = await findTopBox(file, "moov");
+    if (!moov || moov.size > 200e6) return null;
+    const dv = await readBytes(file, moov.off, moov.size);
+    for (const trak of childBoxes(dv, moov.hdr, moov.size).filter((b) => b.type === "trak")) {
+      const mdia = child(dv, trak, "mdia"); if (!mdia) continue;
+      const hdlr = child(dv, mdia, "hdlr"); if (!hdlr) continue;
+      if (String.fromCharCode(...[8, 9, 10, 11].map((i) => dv.getUint8(hdlr.start + i))) !== "vide") continue;
+      const mdhd = child(dv, mdia, "mdhd"); if (!mdhd) continue;
+      const ver = dv.getUint8(mdhd.start);
+      const timescale = dv.getUint32(mdhd.start + (ver === 1 ? 20 : 12));
+      const minf = child(dv, mdia, "minf"); const stbl = minf && child(dv, minf, "stbl"); const stts = stbl && child(dv, stbl, "stts");
+      if (!stts || !timescale) continue;
+      const n = dv.getUint32(stts.start + 4);
+      const tally = new Map(); let total = 0, frames = 0;
+      for (let i = 0; i < n; i++) {
+        const c = dv.getUint32(stts.start + 8 + i * 8), d = dv.getUint32(stts.start + 12 + i * 8);
+        if (!d) continue;
+        tally.set(d, (tally.get(d) || 0) + c); total += c * d; frames += c;
+      }
+      if (!frames) continue;
+      let mode = 0, best = -1;
+      for (const [d, c] of tally) if (c > best) { best = c; mode = d; }
+      return { fps: timescale / mode, avg: frames * timescale / total, frames };
+    }
+    return null;
+  }
+  function fpsByPlayback() {
+    return new Promise((resolve) => {
+      if (!video.requestVideoFrameCallback) return resolve(null);
+      const times = []; let finished = false;
+      const finish = () => {
+        if (finished) return; finished = true;
+        video.pause(); video.playbackRate = 1; video.currentTime = 0;
+        const diffs = [];
+        for (let i = 1; i < times.length; i++) { const d = times[i] - times[i - 1]; if (d > 1e-4) diffs.push(d); }
+        if (diffs.length < 3) return resolve(null);
+        diffs.sort((a, b) => a - b);
+        resolve(1 / diffs[Math.floor(diffs.length * 0.1)]);
+      };
+      const cb = (now, meta) => { times.push(meta.mediaTime); if (times.length >= 40) finish(); else video.requestVideoFrameCallback(cb); };
+      video.requestVideoFrameCallback(cb);
+      video.playbackRate = 0.25;
+      video.play().catch(() => finish());
+      setTimeout(finish, 4000);
+    });
+  }
+
+  /* ---------- 読み込み ---------- */
+  async function loadFile(file, hintFps) {
+    if (!file || busy) return;
+    srcFile = file;
+    if (srcUrl) URL.revokeObjectURL(srcUrl);
+    srcUrl = URL.createObjectURL(file);
+    $("srcBox").classList.remove("hidden");
+    clearResult();
+    setStatus("status", "動画を調べています", "live");
+    video.src = srcUrl;
+    try {
+      await new Promise((ok, ng) => { video.onloadedmetadata = ok; video.onerror = () => ng(new Error("この動画はこのブラウザで開けません")); });
+    } catch (e) { setStatus("status", e.message, "err"); return; }
+    await fixDuration();
+    duration = video.duration;
+    setStat("sDur", fmt(duration, 2), "s");
+    setStat("sSize", video.videoWidth + "×" + video.videoHeight);
+    let fps = null, note = "";
+    if (hintFps > 0) { fps = snapFps(hintFps); note = "カメラの設定（1秒間に " + fpsText(fps) + " コマ）を使いました。"; }
+    if (!fps) try {
+      const r = await fpsFromContainer(file);
+      if (r) { fps = snapFps(r.fps); note = "動画ファイルの記録から読み取りました（" + r.frames + " コマ）。"; if (Math.abs(r.avg - r.fps) / r.fps > 0.02) note += "コマの間隔が一定でない部分があります（平均 " + r.avg.toFixed(2) + " fps）。"; }
+    } catch (e) { /* 読めない形式 */ }
+    if (!fps) { const m = await fpsByPlayback(); if (m) { fps = snapFps(m); note = "再生してコマの間隔を測りました。目安なので，撮影の設定と違えば「くわしい設定」で直してください。"; } }
+    if (!fps) { fps = 30; note = "コマ数を読み取れませんでした。仮に 30 fps にしています。撮影の設定に合わせて「くわしい設定」で直してください。"; }
+    $("fpsNote").textContent = note + " スマートフォンのスロー動画は，書き出し方によって 30 fps になっていることがあります。そのときは「くわしい設定」の「撮影時のコマ数」に撮影の設定（240 など）を入れます。";
+    $("fpsIn").value = fpsText(fps);
+    $("capIn").value = fpsText(fps);
+    $("t0In").value = 0;
+    $("t1In").value = fmt(duration, 3);
+    for (const id of ["fpsIn", "capIn", "nIn", "t0In", "t1In", "t0Now", "t1Now"]) $(id).disabled = false;
+    applyPreset();
+    setStatus("status", "準備ができました。「重ね写しをつくる」を押してください");
+  }
+
+
+  /* ---------- 録画した WebM は長さが入っていないことがあるので，末尾までシークして求める ---------- */
+  async function fixDuration() {
+    if (Number.isFinite(video.duration) && video.duration > 0) return;
+    await new Promise((ok) => {
+      const done = () => { if (Number.isFinite(video.duration)) { video.removeEventListener("durationchange", done); video.removeEventListener("timeupdate", done); ok(); } };
+      video.addEventListener("durationchange", done); video.addEventListener("timeupdate", done);
+      video.currentTime = 1e101;
+      setTimeout(() => { video.removeEventListener("durationchange", done); video.removeEventListener("timeupdate", done); ok(); }, 5000);
+    });
+    await seekTo(0);
+  }
+
+  /* ---------- その場で撮る（getUserMedia ＋ MediaRecorder） ---------- */
+  function camFallback(msg) {
+    $("camFileBtn").classList.remove("hidden");
+    if (msg) setStatus("camStatus", msg, "err");
+    $("camHint").textContent = "このページの中のカメラが使えないときは「カメラアプリで撮る」を使います（撮り終えると読み込まれます）。";
+  }
+  async function camStart() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      camFallback(); $("camBox").classList.add("hidden");
+      setStatus("status", "このブラウザではページの中のカメラが使えません。「カメラアプリで撮る」か，撮った動画を選んでください", "err");
+      return;
+    }
+    $("camBox").classList.remove("hidden");
+    camStopStream();
+    setStatus("camStatus", "カメラを準備しています", "live");
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    } catch (e) {
+      camFallback(location.protocol !== "https:" && location.hostname !== "localhost" && location.hostname !== "127.0.0.1" ? "カメラは https のアドレスで開いたときだけ使えます" : "カメラを使えませんでした（使用の許可を確かめてください）");
+      return;
+    }
+    const cv = $("camVideo"); cv.srcObject = camStream;
+    try { await cv.play(); } catch (e) {}
+    const st = camStream.getVideoTracks()[0].getSettings();
+    $("recBtn").disabled = false; $("flipBtn").disabled = false;
+    setStatus("camStatus", "準備ができました（" + (st.width || "?") + "×" + (st.height || "?") + "，1秒間に " + (st.frameRate ? fpsText(st.frameRate) : "?") + " コマ）");
+  }
+  function camStopStream() {
+    if (camStream) camStream.getTracks().forEach((t) => t.stop());
+    camStream = null; $("camVideo").srcObject = null;
+  }
+  function camClose() {
+    if (recorder && recorder.state !== "inactive") { recorder.ondataavailable = null; recorder.onstop = null; recorder.stop(); }
+    recorder = null; clearInterval(recTimer); $("recBadge").classList.add("hidden");
+    camStopStream(); $("camBox").classList.add("hidden");
+    $("recBtn").textContent = "● 撮る"; $("recBtn").disabled = true;
+  }
+  function recToggle() {
+    if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+    if (!camStream || busy) return;
+    const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const type = types.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+    const st = camStream.getVideoTracks()[0].getSettings();
+    try { recorder = new MediaRecorder(camStream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : undefined); }
+    catch (e) { camFallback("このブラウザでは録画できません"); return; }
+    recParts = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) recParts.push(e.data); };
+    recorder.onstop = () => {
+      clearInterval(recTimer); $("recBadge").classList.add("hidden");
+      const mime = (recorder.mimeType || type || "video/webm").split(";")[0];
+      const ext = mime.includes("mp4") ? "mp4" : "webm";
+      const file = new File(recParts, "その場で撮影_" + stamp() + "." + ext, { type: mime });
+      camClose();
+      loadFile(file, st.frameRate);
+    };
+    recorder.start(500);
+    recT0 = performance.now();
+    $("recBadge").classList.remove("hidden"); $("recTime").textContent = "0.0";
+    recTimer = setInterval(() => { $("recTime").textContent = ((performance.now() - recT0) / 1000).toFixed(1); }, 100);
+    $("recBtn").textContent = "■ 止める"; $("flipBtn").disabled = true;
+    setStatus("camStatus", "録画しています。動き終わったら「■ 止める」", "live");
+  }
+
+  /* ---------- 設定 ---------- */
+  function settings() {
+    const fps = parseFloat($("fpsIn").value), cap = parseFloat($("capIn").value) || fps;
+    const n = Math.max(1, Math.round(parseFloat($("nIn").value) || 1));
+    const t0 = Math.max(0, parseFloat($("t0In").value) || 0);
+    let t1 = Math.min(duration, parseFloat($("t1In").value)); if (!Number.isFinite(t1)) t1 = duration;
+    const stepV = n / fps, dt = n / cap;
+    const maxN = Math.max(2, Math.round(parseFloat($("maxIn").value) || 120));
+    const all = t1 > t0 ? Math.floor((t1 - t0) / stepV + 1e-6) + 1 : 0;
+    return { fps, cap, n, t0, t1, stepV, dt, all, count: Math.min(all, maxN), maxN, th: Math.max(1, parseFloat($("thIn").value) || 40) };
+  }
+  function applyPreset() {
+    const p = document.querySelector('input[name="preset"]:checked');
+    const cap = parseFloat($("capIn").value);
+    if (p && cap > 0) $("nIn").value = Math.max(1, Math.round(parseFloat(p.value) * cap));
+    update();
+  }
+  function update() {
+    const s = settings();
+    const ok = Number.isFinite(s.fps) && s.fps > 0 && duration > 0;
+    setStat("sFps", ok ? fpsText(s.fps) : "—", "fps");
+    setStat("sFrame", ok ? fmt(1 / s.fps, 4) : "—", "s");
+    setStat("sDt", ok ? fmtDt(s.dt) : "—", "s");
+    setStat("sN", ok ? s.n : "—", "コマ");
+    setStat("sCount", ok ? s.count : "—", "枚");
+    $("sTape").textContent = ok ? (fmt(s.dt * 60, 1).replace(/\.0$/, "") + " 打点（60 Hz）／" + fmt(s.dt * 50, 1).replace(/\.0$/, "") + " 打点（50 Hz）") : "—";
+    $("nSub").innerHTML = ok ? "Δ<span class='q'>t</span> = " + s.n + " ÷ " + fpsText(s.cap) + " = " + fmt(s.dt, 4) + " s" : "";
+    let found = false;
+    document.querySelectorAll('input[name="preset"]').forEach((r) => { const m = ok && !found && Math.max(1, Math.round(parseFloat(r.value) * s.cap)) === s.n; r.checked = m; if (m) found = true; });
+    $("runBtn").disabled = busy || !ok || s.count < 2;
+  }
+
+  /* ---------- コマの取り出し ---------- */
+  function seekTo(t) {
+    return new Promise((resolve) => {
+      let seeked = false, framed = !video.requestVideoFrameCallback, done = false;
+      const fin = () => { if (!done && seeked && framed) { done = true; resolve(); } };
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => { framed = true; fin(); });
+      video.addEventListener("seeked", function h() { video.removeEventListener("seeked", h); seeked = true; setTimeout(() => { framed = true; fin(); }, 200); fin(); });
+      video.currentTime = t;
+    });
+  }
+  const frameTime = (s, i) => Math.max(0, Math.min(s.t0 + i * s.stepV + 0.5 / s.fps, duration - 0.5 / s.fps));
+  async function grab(t, W, H) { await seekTo(t); wctx.drawImage(video, 0, 0, W, H); return wctx.getImageData(0, 0, W, H); }
+
+  /* 背景：使う範囲から均等に取り出したコマの画素ごとの中央値 */
+  function medianOf(list, W, H) {
+    const n = list.length, out = new ImageData(W, H), o = out.data, a = new Uint8Array(n);
+    for (let p = 0; p < o.length; p += 4) {
+      for (let c = 0; c < 3; c++) {
+        for (let k = 0; k < n; k++) {
+          const v = list[k][p + c]; let j = k;
+          while (j > 0 && a[j - 1] > v) { a[j] = a[j - 1]; j--; }
+          a[j] = v;
+        }
+        o[p + c] = a[n >> 1];
+      }
+      o[p + 3] = 255;
+    }
+    return out;
+  }
+  /* 背景との差から物体の部分を切り出す（ざらつきは 3×3 の多数決で消す） */
+  function extract(img, bg, W, H, th) {
+    const f = img.data, b = bg.data, m = new Uint8Array(W * H), m2 = new Uint8Array(W * H);
+    for (let i = 0, p = 0; i < m.length; i++, p += 4) {
+      const d = Math.max(Math.abs(f[p] - b[p]), Math.abs(f[p + 1] - b[p + 1]), Math.abs(f[p + 2] - b[p + 2]));
+      if (d > th) m[i] = 1;
+    }
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        const s = m[i - W - 1] + m[i - W] + m[i - W + 1] + m[i - 1] + m[i] + m[i + 1] + m[i + W - 1] + m[i + W] + m[i + W + 1];
+        if (s >= 5) { m2[i] = 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+    }
+    if (x1 < 0) return null;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, pd = new ImageData(w, h), q = pd.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y + y0) * W + (x + x0), p = i * 4, r = (y * w + x) * 4;
+      if (m2[i]) { q[r] = f[p]; q[r + 1] = f[p + 1]; q[r + 2] = f[p + 2]; q[r + 3] = 255; }
+    }
+    const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").putImageData(pd, 0, 0);
+    return { x: x0, y: y0, w, h, canvas: c, center: largestCenter(m2, W, H) };
+  }
+  /* 4×4 画素のます目でつながりを調べ，いちばん大きいかたまりの重心（自動の目印に使う） */
+  function largestCenter(m, W, H) {
+    const S = 4, gw = Math.ceil(W / S), gh = Math.ceil(H / S), g = new Uint16Array(gw * gh);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) g[((y / S) | 0) * gw + ((x / S) | 0)]++;
+    const seen = new Uint8Array(gw * gh), stack = [];
+    let best = null;
+    for (let i = 0; i < g.length; i++) {
+      if (g[i] < 4 || seen[i]) continue;
+      let sx = 0, sy = 0, sw = 0, cells = 0; stack.push(i); seen[i] = 1;
+      while (stack.length) {
+        const j = stack.pop(), cx = j % gw, cy = (j / gw) | 0, wgt = g[j];
+        sx += (cx + 0.5) * S * wgt; sy += (cy + 0.5) * S * wgt; sw += wgt; cells++;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+          const k = ny * gw + nx; if (!seen[k] && g[k] >= 4) { seen[k] = 1; stack.push(k); }
+        }
+      }
+      if (!best || sw > best.w) best = { x: sx / sw, y: sy / sw, w: sw, cells };
+    }
+    return best && best.cells >= 3 ? { x: best.x, y: best.y } : null;
+  }
+
+  async function buildStrobe() {
+    const s = settings();
+    if (s.count < 2) return;
+    busy = true; stopReq = false; update();
+    $("stopBtn").disabled = false;
+    clearResult();
+    video.pause();
+    let W = video.videoWidth, H = video.videoHeight;
+    const k = Math.min(1, MAX_SIDE / Math.max(W, H));
+    W = Math.round(W * k / 2) * 2; H = Math.round(H * k / 2) * 2;
+    work.width = W; work.height = H;
+    try {
+      // 1. 背景
+      const ns = Math.min(11, Math.max(3, s.all)), list = [];
+      for (let j = 0; j < ns; j++) {
+        if (stopReq) throw new Error("中止しました");
+        const t = s.t0 + (s.t1 - s.t0) * (j + 0.5) / ns;
+        list.push((await grab(Math.min(t, duration - 0.5 / s.fps), W, H)).data);
+        $("bar").style.width = ((j + 1) / ns * 25).toFixed(1) + "%";
+        setStatus("status", "背景を求めています（" + (j + 1) + " / " + ns + "）", "live");
+      }
+      await sleep(20);
+      const bg = medianOf(list, W, H); list.length = 0;
+      const bgc = document.createElement("canvas"); bgc.width = W; bgc.height = H; bgc.getContext("2d").putImageData(bg, 0, 0);
+      // 2. 物体を切り出す
+      const patches = [];
+      for (let i = 0; i < s.count; i++) {
+        if (stopReq) throw new Error("中止しました");
+        const img = await grab(frameTime(s, i), W, H);
+        patches.push(extract(img, bg, W, H, s.th));
+        $("bar").style.width = (25 + (i + 1) / s.count * 75).toFixed(1) + "%";
+        setStatus("status", "コマを重ねています（" + (i + 1) + " / " + s.count + "）", "live");
+      }
+      res = { W, H, bg: bgc, patches, s };
+      setupCanvas(view, W, H); setupCanvas(mCanvas, W, H);
+      $("viewBox").classList.remove("hidden");
+      showStep(s.count - 1);
+      marks = []; ruler = { a: { x: W * 0.3, y: H * 0.9 }, b: { x: W * 0.7, y: H * 0.9 } };
+      autoMarks();
+      $("mBox").classList.remove("hidden"); $("mEmpty").classList.add("hidden");
+      const cut = s.all > s.count ? "　枚数が多いので，はじめの " + s.count + " 枚にしました（範囲をしぼるか，上限を変えます）" : "";
+      setStatus("status", "できました（" + s.count + " 枚，Δt = " + fmtDt(s.dt) + " s）" + cut, "done");
+    } catch (e) {
+      setStatus("status", e.message || "うまくつくれませんでした", "err");
+    } finally {
+      busy = false; $("stopBtn").disabled = true; update();
+    }
+  }
+  function setupCanvas(c, W, H) { c.width = W; c.height = H; c.style.maxWidth = "min(100%, calc(70vh * " + (W / H).toFixed(4) + "))"; }
+
+  /* ---------- 重ね写しの表示 ---------- */
+  function compose(g, k) {
+    g.drawImage(res.bg, 0, 0);
+    for (let i = 0; i <= k; i++) { const p = res.patches[i]; if (p) g.drawImage(p.canvas, p.x, p.y); }
+  }
+  function drawLabel(g, W, H, lines) {
+    const fs = Math.max(16, Math.round(Math.min(W, H) * 0.045)), pad = fs * 0.45, lh = fs * 1.25;
+    const seg = (parts, draw, x0, y) => {
+      let x = x0;
+      for (const [txt, it] of parts) { g.font = (it ? "italic " : "") + fs + "px 'Times New Roman', Times, 'Hiragino Sans', serif"; if (draw) g.fillText(txt, x, y); x += g.measureText(txt).width; }
+      return x - x0;
+    };
+    let w = 0; lines.forEach((l) => { w = Math.max(w, seg(l, false, 0, 0)); });
+    const bx = pad, by = H - pad - lines.length * lh - pad;
+    g.fillStyle = "rgba(0,0,0,0.55)"; g.fillRect(bx, by, w + pad * 2, lines.length * lh + pad);
+    g.fillStyle = "#fff"; g.textBaseline = "top";
+    lines.forEach((l, i) => seg(l, true, bx + pad, by + pad * 0.6 + i * lh));
+  }
+  const dtLine = (s) => [["Δ", false], ["t", true], [" = " + fmtDt(s.dt) + " s", false]];
+  const tLine = (s, k) => [["t", true], [" = " + fmtDt(k * s.dt) + " s", false]];
+  function showStep(k) {
+    if (!res) return;
+    stepK = Math.max(0, Math.min(res.s.count - 1, k));
+    compose(vctx, stepK);
+    const all = stepK === res.s.count - 1;
+    drawLabel(vctx, res.W, res.H, all ? [dtLine(res.s), [[res.s.count + " 枚", false]]] : [dtLine(res.s), tLine(res.s, stepK)]);
+    $("stepInfo").innerHTML = (stepK + 1) + " 枚目まで（<span class='q'>t</span> = " + fmtDt(stepK * res.s.dt) + " s）／ 全 " + res.s.count + " 枚";
+  }
+  function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; $("playBtn").textContent = "順に重ねて見せる"; } }
+
+  /* ---------- 保存 ---------- */
+  function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "_" + z(d.getHours()) + z(d.getMinutes()); }
+  function baseName() { return (srcFile && srcFile.name ? srcFile.name : "video").replace(/\.[^.]+$/, ""); }
+  function download(blob, name) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function savePng(withMarks) {
+    if (!res) return;
+    const c = document.createElement("canvas"); c.width = res.W; c.height = res.H;
+    const g = c.getContext("2d");
+    compose(g, res.s.count - 1);
+    if (withMarks) drawMarks(g);
+    drawLabel(g, res.W, res.H, [dtLine(res.s), [[res.s.count + " 枚", false]]]);
+    c.toBlob((b) => download(b, baseName() + "_重ね写し" + (withMarks ? "_目印" : "") + "_" + fmtDt(res.s.dt) + "s間隔_" + stamp() + ".png"), "image/png");
+  }
+
+  /* ---------- 動画の書き出し：WebCodecs（H.264）＋ ページ内の MP4 組み立て ---------- */
+  function muxMp4(samples, desc, W, H, TS) {
+    const enc = new TextEncoder();
+    const u32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v >>> 0); return b; };
+    const u16 = (v) => { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, v & 0xffff); return b; };
+    const u8 = (v) => new Uint8Array([v & 0xff]);
+    const zero = (n) => new Uint8Array(n);
+    const cat = (parts) => { let n = 0; for (const p of parts) n += p.length; const o = new Uint8Array(n); let k = 0; for (const p of parts) { o.set(p, k); k += p.length; } return o; };
+    const box = (type, ...parts) => { const body = cat(parts); return cat([u32(body.length + 8), enc.encode(type), body]); };
+    const full = (type, ver, flags, ...parts) => box(type, u8(ver), u8(flags >> 16), u16(flags), ...parts);
+    const matrix = cat([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
+    const total = samples.reduce((a, s) => a + s.dur, 0);
+    const msDur = Math.round(total / TS * 1000);
+    const stts = []; for (const s of samples) { const l = stts[stts.length - 1]; if (l && l[1] === s.dur) l[0]++; else stts.push([1, s.dur]); }
+    const keys = []; samples.forEach((s, i) => { if (s.key) keys.push(i + 1); });
+    const build = (off) => {
+      const avc1 = box("avc1", zero(6), u16(1), zero(16), u16(W), u16(H), u32(0x00480000), u32(0x00480000), u32(0), u16(1), zero(32), u16(0x18), u16(0xffff), box("avcC", desc));
+      const stbl = box("stbl",
+        full("stsd", 0, 0, u32(1), avc1),
+        full("stts", 0, 0, u32(stts.length), ...stts.map(([c, d]) => cat([u32(c), u32(d)]))),
+        full("stss", 0, 0, u32(keys.length), ...keys.map(u32)),
+        full("stsc", 0, 0, u32(1), u32(1), u32(samples.length), u32(1)),
+        full("stsz", 0, 0, u32(0), u32(samples.length), ...samples.map((s) => u32(s.data.length))),
+        full("stco", 0, 0, u32(1), u32(off)));
+      const minf = box("minf", full("vmhd", 0, 1, zero(8)), box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))), stbl);
+      const mdia = box("mdia", full("mdhd", 0, 0, u32(0), u32(0), u32(TS), u32(total), u16(0x55c4), u16(0)),
+        full("hdlr", 0, 0, u32(0), enc.encode("vide"), zero(12), enc.encode("VideoHandler\0")), minf);
+      const trak = box("trak", full("tkhd", 0, 3, u32(0), u32(0), u32(1), u32(0), u32(msDur), zero(8), u16(0), u16(0), u16(0), u16(0), matrix, u32(W * 65536), u32(H * 65536)), mdia);
+      return box("moov", full("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(msDur), u32(0x10000), u16(0x100), zero(10), matrix, zero(24), u32(2)), trak);
+    };
+    const ftyp = box("ftyp", enc.encode("isom"), u32(512), enc.encode("isomiso2avc1mp41"));
+    const moovLen = build(0).length;
+    const moov = build(ftyp.length + moovLen + 8);
+    const dataLen = samples.reduce((a, s) => a + s.data.length, 0);
+    return new Blob([ftyp, moov, u32(dataLen + 8), enc.encode("mdat"), ...samples.map((s) => s.data)], { type: "video/mp4" });
+  }
+  async function pickCodec(W, H) {
+    if (!("VideoEncoder" in window) || !("VideoFrame" in window)) return null;
+    for (const codec of ["avc1.640034", "avc1.640033", "avc1.640028", "avc1.4d0028", "avc1.42001f"]) {
+      const cfg = { codec, width: W, height: H, bitrate: Math.round(W * H * 6), framerate: 30, avc: { format: "avc" } };
+      try { const r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (e) {}
+    }
+    return null;
+  }
+  function writerWebCodecs(cfg, W, H) {
+    const TS = 90000, samples = []; let desc = null, err = null, idx = 0;
+    const enc = new VideoEncoder({
+      output: (chunk, meta) => {
+        const dsc = meta && meta.decoderConfig && meta.decoderConfig.description;
+        if (dsc && !desc) desc = dsc instanceof ArrayBuffer ? new Uint8Array(dsc.slice(0)) : new Uint8Array(dsc.buffer.slice(dsc.byteOffset, dsc.byteOffset + dsc.byteLength));
+        const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d);
+        samples.push({ data: d, key: chunk.type === "key", ts: chunk.timestamp });
+      },
+      error: (e) => { err = e; },
+    });
+    enc.configure(cfg);
+    const durs = []; let ts = 0;
+    return {
+      ext: "mp4",
+      async add(cv, dur) {
+        if (err) throw err;
+        while (enc.encodeQueueSize > 4) await sleep(5);
+        const us = Math.max(1, Math.round(dur * 1e6));
+        const f = new VideoFrame(cv, { timestamp: ts, duration: us });
+        enc.encode(f, { keyFrame: idx % 30 === 0 }); f.close();
+        durs.push(Math.max(1, Math.round(dur * TS))); ts += us; idx++;
+      },
+      async finish() {
+        await enc.flush(); if (err) throw err; enc.close();
+        if (!desc || samples.length !== durs.length) throw new Error("動画を組み立てられませんでした");
+        samples.sort((a, b) => a.ts - b.ts).forEach((s, i) => { s.dur = durs[i]; });
+        return muxMp4(samples, desc, W, H, TS);
+      },
+      abort() { try { enc.close(); } catch (e) {} },
+    };
+  }
+  function writerRecorder(cv) {
+    const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+    const type = types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    if (!type) throw new Error("このブラウザでは動画を書き出せません（Chrome か Safari の新しい版を使ってください）");
+    const rec = new MediaRecorder(cv.captureStream(60), { mimeType: type, videoBitsPerSecond: 8e6 });
+    const parts = []; rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    rec.start();
+    return {
+      ext: type.includes("mp4") ? "mp4" : "webm", realtime: true,
+      async add(src, dur) { await sleep(dur * 1000); },
+      finish() { return new Promise((ok) => { rec.onstop = () => ok(new Blob(parts, { type: type.split(";")[0] })); rec.stop(); }); },
+      abort() { try { rec.stop(); } catch (e) {} },
+    };
+  }
+  async function makeVideo() {
+    if (!res || busy) return;
+    const s = res.s, W = res.W, H = res.H;
+    const mode = document.querySelector('input[name="vmode"]:checked').value;
+    const speed = parseFloat($("speedIn").value) || 1, label = $("labelIn").checked, lastHold = $("holdIn").checked ? 1 : 0;
+    busy = true; stopReq = false; update(); stopPlay();
+    $("vidBtn").disabled = true;
+    if (outUrl) URL.revokeObjectURL(outUrl); outUrl = null;
+    $("outBox").classList.add("hidden"); $("outVideo").classList.add("hidden");
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    let writer = null;
+    try {
+      const cfg = await pickCodec(W, H);
+      writer = cfg ? writerWebCodecs(cfg, W, H) : writerRecorder(cv);
+      setStatus("vStatus", writer.realtime ? "録画しています（実時間かかります）" : "動画をつくっています", "live");
+      const acc = document.createElement("canvas"); acc.width = W; acc.height = H; const ag = acc.getContext("2d"); ag.drawImage(res.bg, 0, 0);
+      if (mode === "step") { work.width = W; work.height = H; }
+      for (let i = 0; i < s.count; i++) {
+        if (stopReq) throw new Error("中止しました");
+        if (mode === "strobe") { const p = res.patches[i]; if (p) ag.drawImage(p.canvas, p.x, p.y); g.drawImage(acc, 0, 0); }
+        else { await seekTo(frameTime(s, i)); g.drawImage(video, 0, 0, W, H); }
+        if (label) drawLabel(g, W, H, [dtLine(s), tLine(s, i)]);
+        await writer.add(cv, s.dt / speed + (i === s.count - 1 ? lastHold : 0));
+        $("vBar").style.width = ((i + 1) / s.count * 100).toFixed(1) + "%";
+      }
+      setStatus("vStatus", "動画にまとめています", "live");
+      const blob = await writer.finish();
+      outUrl = URL.createObjectURL(blob);
+      const name = baseName() + "_" + (mode === "strobe" ? "重ね写し" : "コマ送り") + "_" + fmtDt(s.dt) + "s間隔" + (speed !== 1 ? "_" + speed + "倍" : "") + "." + writer.ext;
+      const ov = $("outVideo"); ov.src = outUrl; ov.classList.remove("hidden");
+      $("dlBtn").href = outUrl; $("dlBtn").download = name; $("outName").textContent = name;
+      $("outBox").classList.remove("hidden");
+      setStatus("vStatus", "できました（" + (blob.size / 1e6).toFixed(1) + " MB）", "done");
+    } catch (e) {
+      if (writer) writer.abort();
+      setStatus("vStatus", e.message || "うまく書き出せませんでした", "err");
+    } finally {
+      busy = false; $("vidBtn").disabled = false; update();
+    }
+  }
+
+  /* ---------- 目印とものさし ---------- */
+  function autoMarks() {
+    if (!res) return;
+    marks = [];
+    res.patches.forEach((p, f) => { if (p && p.center) marks.push({ x: p.center.x, y: p.center.y, f }); });
+    drawMeasure();
+  }
+  const scale = () => { const L = parseFloat($("rulerIn").value); if (!(L > 0) || !ruler) return null; const d = Math.hypot(ruler.b.x - ruler.a.x, ruler.b.y - ruler.a.y); return d > 1 ? L / d : null; };
+  function drawMarks(g) {
+    const W = res.W, H = res.H, r = Math.max(6, Math.min(W, H) * 0.012), fs = Math.max(12, Math.round(Math.min(W, H) * 0.028));
+    g.lineWidth = Math.max(2, r * 0.3);
+    if (marks.length > 1) { g.strokeStyle = "rgba(59,111,182,0.8)"; g.beginPath(); marks.forEach((m, i) => (i ? g.lineTo(m.x, m.y) : g.moveTo(m.x, m.y))); g.stroke(); }
+    marks.forEach((m, i) => {
+      g.fillStyle = "#3b6fb6"; g.strokeStyle = "#fff";
+      g.beginPath(); g.arc(m.x, m.y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.font = "700 " + fs + "px 'Hiragino Sans', sans-serif"; g.textBaseline = "bottom"; g.textAlign = "center";
+      g.lineWidth = 4; g.strokeStyle = "rgba(255,255,255,0.9)"; g.strokeText(String(i + 1), m.x, m.y - r - 2);
+      g.fillStyle = "#1f3f73"; g.fillText(String(i + 1), m.x, m.y - r - 2); g.lineWidth = Math.max(2, r * 0.3);
+    });
+    g.textAlign = "left";
+  }
+  function drawRuler(g) {
+    if (!ruler) return;
+    const W = res.W, H = res.H, r = Math.max(7, Math.min(W, H) * 0.014), fs = Math.max(12, Math.round(Math.min(W, H) * 0.03));
+    const tool = document.querySelector('input[name="tool"]:checked').value;
+    g.save();
+    g.strokeStyle = "#e0a020"; g.lineWidth = Math.max(2, r * 0.35); g.setLineDash(tool === "ruler" ? [] : [r, r * 0.7]);
+    g.beginPath(); g.moveTo(ruler.a.x, ruler.a.y); g.lineTo(ruler.b.x, ruler.b.y); g.stroke(); g.setLineDash([]);
+    for (const p of [ruler.a, ruler.b]) { g.fillStyle = "#f2c94c"; g.strokeStyle = "#8a5a00"; g.lineWidth = 2; g.beginPath(); g.rect(p.x - r, p.y - r, 2 * r, 2 * r); g.fill(); g.stroke(); }
+    const L = parseFloat($("rulerIn").value);
+    g.font = fs + "px 'Hiragino Sans', sans-serif"; g.textAlign = "center"; g.textBaseline = "bottom";
+    const tx = (ruler.a.x + ruler.b.x) / 2, ty = Math.min(ruler.a.y, ruler.b.y) - r - 4, txt = L > 0 ? "ものさし " + L + " cm" : "ものさし（長さを入れる）";
+    g.lineWidth = 4; g.strokeStyle = "rgba(255,255,255,0.9)"; g.strokeText(txt, tx, ty); g.fillStyle = "#6b4500"; g.fillText(txt, tx, ty);
+    g.restore();
+  }
+  function drawMeasure() {
+    if (!res) return;
+    compose(mctx, res.s.count - 1);
+    drawRuler(mctx); drawMarks(mctx);
+    renderTable(); drawTape();
+  }
+  function intervals() {
+    const k = scale(), dt = res.s.dt, out = [];
+    for (let i = 1; i < marks.length; i++) {
+      const a = marks[i - 1], b = marks[i];
+      const gap = a.f != null && b.f != null && b.f > a.f ? b.f - a.f : 1;
+      const px = Math.hypot(b.x - a.x, b.y - a.y);
+      const t = (a.f != null ? a.f : i - 1) * dt;
+      const d = k ? px * k : px;
+      out.push({ i, t, gap, d: d / gap, v: d / (gap * dt) });
+    }
+    return out;
+  }
+  function renderTable() {
+    const k = scale(), u = k ? "cm" : "画素", list = intervals();
+    let h = "<thead><tr><th class='rn'></th><th>区間</th><th><span class='q'>t</span> [s]</th><th>Δ<span class='q'>t</span> 間の移動距離 [" + u + "]</th><th>前との差 [" + u + "]</th><th>平均の速さ [" + u + "/s]</th></tr></thead><tbody>";
+    if (!list.length) h += "<tr><td class='rn'>1</td><td class='empty' colspan='5'>目印を2つ以上置くと，ここに出ます</td></tr>";
+    list.forEach((r, j) => {
+      const diff = j ? r.d - list[j - 1].d : NaN;
+      h += "<tr><td class='rn'>" + (j + 1) + "</td><td style='text-align:center'>" + r.i + "→" + (r.i + 1) + (r.gap > 1 ? "（" + r.gap + "Δt）" : "") + "</td><td>" + fmt(r.t, 2) + "〜" + fmt(r.t + r.gap * res.s.dt, 2) + "</td><td>" + fmt(r.d, k ? 1 : 0) + "</td><td>" + (j ? (diff >= 0 ? "+" : "") + fmt(diff, k ? 1 : 0) : "") + "</td><td>" + fmt(r.v, k ? 1 : 0) + "</td></tr>";
+    });
+    $("mTable").innerHTML = h + "</tbody>";
+  }
+  function niceStep(max) { const raw = max / 5, p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+  function drawTape() {
+    const c = $("tapeChart"), dpr = window.devicePixelRatio || 1, cw = c.clientWidth || 400, ch = c.clientHeight || 280;
+    c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, cw, ch);
+    const list = res ? intervals() : [], k = scale(), u = k ? "cm" : "画素";
+    const L = 58, R = 12, T = 26, B = 46, pw = cw - L - R, ph = ch - T - B;
+    const max = Math.max(1e-9, ...list.map((r) => r.d)) * 1.12, st = niceStep(max), ym = Math.ceil(max / st) * st;
+    g.strokeStyle = "#e8e6dc"; g.fillStyle = "#73726c"; g.font = "12px 'Hiragino Sans', sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
+    for (let v = 0; v <= ym + 1e-9; v += st) { const y = T + ph - v / ym * ph; g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.fillText(String(parseFloat(v.toFixed(6))), L - 6, y); }
+    if (list.length) {
+      const n = list.length, bw = pw / n, dt = res.s.dt;
+      list.forEach((r, j) => {
+        const h = r.d / ym * ph, x = L + j * bw, y = T + ph - h;
+        g.fillStyle = j % 2 ? "#f3d9cc" : "#e9b9a3"; g.fillRect(x, y, bw, h);
+        g.strokeStyle = "#a8502f"; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, bw - 1, h - 1);
+      });
+      g.fillStyle = "#73726c"; g.textAlign = "center"; g.textBaseline = "top";
+      const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 40))));
+      for (let j = 0; j <= n; j += every) g.fillText(String(parseFloat((j * dt).toFixed(2))), L + j * bw, T + ph + 5);
+    } else { g.fillStyle = "#73726c"; g.textAlign = "center"; g.fillText("目印を2つ以上置くと，グラフが出ます", L + pw / 2, T + ph / 2); }
+    g.strokeStyle = "#3d3d3a"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(L, T); g.lineTo(L, T + ph); g.lineTo(L + pw, T + ph); g.stroke();
+    // 軸の見出し（記号は Times 斜体，単位は立体）
+    const label = (parts, x, y, align) => {
+      let w = 0; parts.forEach(([t, it]) => { g.font = (it ? "italic 15px 'Times New Roman', Times, serif" : "13px 'Hiragino Sans', sans-serif"); w += g.measureText(t).width; });
+      let xx = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+      g.textAlign = "left"; g.fillStyle = "#3d3d3a";
+      parts.forEach(([t, it]) => { g.font = (it ? "italic 15px 'Times New Roman', Times, serif" : "13px 'Hiragino Sans', sans-serif"); g.fillText(t, xx, y); xx += g.measureText(t).width; });
+    };
+    g.textBaseline = "alphabetic";
+    label([["時間 ", false], ["t", true], [" [s]", false]], L + pw, ch - 6, "right");
+    label([["Δ", false], ["t", true], [" 間の移動距離 [" + u + "]", false]], 6, 16, "left");
+  }
+  function canvasPoint(e) { const r = mCanvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * mCanvas.width / r.width, y: (e.clientY - r.top) * mCanvas.height / r.height, k: mCanvas.width / r.width }; }
+  function onDown(e) {
+    if (!res) return;
+    const tool = document.querySelector('input[name="tool"]:checked').value;
+    if (tool === "none") return;
+    const p = canvasPoint(e), hit = 24 * p.k;
+    let best = null, bd = hit;
+    if (ruler) for (const key of ["a", "b"]) { const d = Math.hypot(ruler[key].x - p.x, ruler[key].y - p.y); if (d < bd) { bd = d; best = { kind: "ruler", key }; } }
+    if (tool === "mark" || !best) marks.forEach((m, i) => { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < bd) { bd = d; best = { kind: "mark", i }; } });
+    if (!best) {
+      if (tool === "mark") { const last = marks[marks.length - 1]; marks.push({ x: p.x, y: p.y, f: last && last.f != null ? last.f + 1 : (marks.length ? null : 0) }); best = { kind: "mark", i: marks.length - 1 }; }
+      else if (tool === "ruler") { ruler = { a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y } }; best = { kind: "ruler", key: "b" }; }
+    }
+    drag = best;
+    if (drag) { e.preventDefault(); mCanvas.setPointerCapture(e.pointerId); drawMeasure(); }
+  }
+  function onMove(e) {
+    if (!drag) return;
+    const p = canvasPoint(e);
+    const x = Math.max(0, Math.min(res.W, p.x)), y = Math.max(0, Math.min(res.H, p.y));
+    if (drag.kind === "mark") { marks[drag.i].x = x; marks[drag.i].y = y; } else { ruler[drag.key].x = x; ruler[drag.key].y = y; }
+    drawMeasure();
+  }
+  function onUp() { drag = null; }
+  function tsv() {
+    const k = scale(), u = k ? "cm" : "画素";
+    const rows = [["区間", "t [s]（はじめ）", "Δt 間の移動距離 [" + u + "]", "平均の速さ [" + u + "/s]"]];
+    intervals().forEach((r) => rows.push([r.i + "→" + (r.i + 1), fmt(r.t, 3), fmt(r.d, 2), fmt(r.v, 2)]));
+    return rows.map((r) => r.join("\t")).join("\n");
+  }
+  function clearResult() {
+    res = null; stopPlay(); marks = []; ruler = null;
+    $("viewBox").classList.add("hidden"); $("mBox").classList.add("hidden"); $("mEmpty").classList.remove("hidden");
+    $("outBox").classList.add("hidden"); $("outVideo").classList.add("hidden");
+    $("bar").style.width = "0"; $("vBar").style.width = "0";
+    setStatus("vStatus", "まだつくっていません");
+  }
+
+  /* ---------- つなぐ ---------- */
+  function init() {
+    ["fpsIn", "capIn", "t0In", "t1In", "thIn", "maxIn"].forEach((id) => $(id).addEventListener("input", update));
+    $("capIn").addEventListener("change", applyPreset);
+    $("nIn").addEventListener("input", update);
+    document.querySelectorAll('input[name="preset"]').forEach((r) => r.addEventListener("change", applyPreset));
+    $("t0Now").addEventListener("click", () => { $("t0In").value = fmt(video.currentTime, 3); update(); });
+    $("t1Now").addEventListener("click", () => { $("t1In").value = fmt(video.currentTime, 3); update(); });
+    $("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
+    /* その場で撮る：ページの中のカメラ（getUserMedia）を使う。使えないときは capture 付きのファイル選択を予備に出す */
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) camFallback();
+    $("camOpen").addEventListener("click", camStart);
+    $("camClose").addEventListener("click", camClose);
+    $("recBtn").addEventListener("click", recToggle);
+    $("flipBtn").addEventListener("click", () => { camFacing = camFacing === "environment" ? "user" : "environment"; camStart(); });
+    $("camFile").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
+    const drop = $("drop");
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); loadFile(e.dataTransfer.files[0]); });
+    $("runBtn").addEventListener("click", buildStrobe);
+    $("stopBtn").addEventListener("click", () => { stopReq = true; });
+    $("prevBtn").addEventListener("click", () => { stopPlay(); showStep(stepK - 1); });
+    $("nextBtn").addEventListener("click", () => { stopPlay(); showStep(stepK + 1); });
+    $("allBtn").addEventListener("click", () => { stopPlay(); if (res) showStep(res.s.count - 1); });
+    $("playBtn").addEventListener("click", () => {
+      if (!res) return;
+      if (playTimer) { stopPlay(); return; }
+      showStep(0); $("playBtn").textContent = "止める";
+      playTimer = setInterval(() => { if (stepK >= res.s.count - 1) { stopPlay(); return; } showStep(stepK + 1); }, Math.max(150, Math.min(600, res.s.dt * 3000)));
+    });
+    $("pngBtn").addEventListener("click", () => savePng(false));
+    $("mPngBtn").addEventListener("click", () => savePng(true));
+    $("vidBtn").addEventListener("click", makeVideo);
+    $("autoBtn").addEventListener("click", autoMarks);
+    $("undoBtn").addEventListener("click", () => { marks.pop(); drawMeasure(); });
+    $("clearBtn").addEventListener("click", () => { marks = []; drawMeasure(); });
+    $("rulerIn").addEventListener("input", drawMeasure);
+    document.querySelectorAll('input[name="tool"]').forEach((r) => r.addEventListener("change", () => { mCanvas.className = "pic tool-" + r.value; drawMeasure(); }));
+    mCanvas.addEventListener("pointerdown", onDown);
+    mCanvas.addEventListener("pointermove", onMove);
+    mCanvas.addEventListener("pointerup", onUp);
+    mCanvas.addEventListener("pointercancel", onUp);
+    $("tsvBtn").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(tsv()); $("copyMsg").textContent = "コピーしました。Excel・Numbers・スプレッドシートに貼り付けられます。"; }
+      catch (e) { $("copyMsg").textContent = "コピーできませんでした（ブラウザの設定を確かめてください）。"; }
+    });
+    window.addEventListener("resize", () => { if (res) drawTape(); });
+    update();
+  }
+  init();
+})();
+</script>
+</body>
+</html>

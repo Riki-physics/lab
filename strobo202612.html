@@ -3,6 +3,10 @@
   ストロボ動画メーカー（202612）
   撮影した動画を読み込み，一定のコマ間隔で抜き出した「コマ送り」または「重ね写し（ストロボ写真）」の動画（MP4）に変換する。
   動画のコマ数（fps）を読み取り，抜き出し間隔 Δt [s] を画面・動画・ファイル名に記す。処理はすべてブラウザ内で行い，動画は外へ送らない。
+  202612：見た目を姉妹アプリ（soundwave202612・cameragate202612）の共通デザインにそろえた。機能は 202611 と同じ。
+  MP4 の書き出しに mp4-muxer（jsDelivr）を読み込む。動画は送らない。読み込めないときはブラウザの録画（MediaRecorder）で書き出す。
+  202612 追記：ページの中でその場で撮影できるようにした（getUserMedia ＋ MediaRecorder。Safari は MP4，Chrome は WebM）。
+  カメラが使えないときは，これまでの「カメラアプリで撮る」（input capture）に切り替える。
 -->
 <html lang="ja">
 <head>
@@ -11,21 +15,13 @@
 <title>ストロボ動画メーカー</title>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
 <style>
+  /* ---------- 共通デザイン（202612 版の計測ツール） ---------- */
   :root {
-    --bg: #faf9f5;
-    --surface: #ffffff;
-    --surface-2: #f4f3ee;
-    --ink: #141413;
-    --ink-2: #3d3d3a;
-    --muted: #73726c;
-    --line: #e8e6dc;
-    --line-strong: #d6d3c7;
-    --accent: #d97757;
-    --accent-ink: #a8502f;
-    --accent-soft: #f7ebe4;
-    --ok: #3f7d4e;
-    --warn: #b4541f;
-    --radius: 14px;
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f4f3ee;
+    --ink: #141413; --ink-2: #3d3d3a; --muted: #73726c;
+    --line: #e8e6dc; --line-strong: #d6d3c7;
+    --accent: #d97757; --accent-ink: #a8502f; --accent-soft: #f7ebe4;
+    --ok: #3f7d4e; --warn: #b4541f; --radius: 14px;
     --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", Georgia, serif;
     --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
   }
@@ -45,56 +41,77 @@
   .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 760px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: minmax(0, 1fr); } }
   .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .btn { appearance: none; font: inherit; font-size: 0.98rem; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; text-decoration: none; display: inline-block; }
+  .btn { appearance: none; font: inherit; font-size: 0.98rem; font-weight: 600; padding: 10px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; transition: background 0.15s ease, transform 0.05s ease; -webkit-tap-highlight-color: transparent; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn:disabled { opacity: 0.45; cursor: default; }
   .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
   .btn.primary:hover:not(:disabled) { background: #2b2b29; }
   .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.accent:hover:not(:disabled) { background: #c96a4b; }
+  .btn.ghost { background: transparent; }
   .btn.small { font-size: 0.86rem; padding: 6px 12px; }
+  .btn.big { font-size: 1.08rem; padding: 13px 26px; }
   .status { display: inline-flex; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--ink-2); background: var(--surface-2); border-radius: 999px; padding: 5px 14px; }
-  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
   .status.live::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
   .status.done::before { background: var(--ok); }
   .status.err::before { background: var(--warn); }
   @keyframes pulse { 50% { opacity: 0.3; } }
   .stat { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; }
   .stat-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
-  .stat-value { font-size: clamp(1.3rem, 3.4vw, 1.7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .stat-value { font-size: clamp(1.4rem, 4vw, 1.9rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
   .stat-value small { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 4px; }
   .note { font-size: 0.88rem; color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+  .howto { margin: 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.94rem; line-height: 1.8; }
   .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field label { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
-  .field input[type="number"], .field select { font: inherit; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; font-variant-numeric: tabular-nums; }
+  .field input[type="number"], .field select { font: inherit; padding: 9px 12px; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; font-variant-numeric: tabular-nums; }
   .field .sub { font-size: 0.8rem; color: var(--muted); }
   input:focus-visible, select:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
-  .seg label { display: inline-flex; }
+  .seg label { display: inline-flex; position: relative; }
   .seg input { position: absolute; opacity: 0; pointer-events: none; }
-  .seg span { padding: 7px 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg span { display: inline-flex; align-items: center; min-height: 44px; padding: 7px 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
   .seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
-  .drop { border: 2px dashed var(--line-strong); border-radius: 12px; padding: 26px 16px; text-align: center; color: var(--ink-2); cursor: pointer; background: var(--surface-2); }
+  .drop { display: block; border: 2px dashed var(--line-strong); border-radius: 12px; padding: 26px 16px; text-align: center; color: var(--ink-2); cursor: pointer; background: var(--surface-2); }
   .drop.over { border-color: var(--accent); background: var(--accent-soft); }
   .drop input { display: none; }
   .cam-hint { font-size: 0.86rem; color: var(--ink-2); flex: 1 1 16em; }
-  .media { width: 100%; max-height: 56vh; background: #000; border-radius: 10px; display: block; }
+  .media { width: 100%; max-height: 56vh; background: #1d1d1b; border-radius: 12px; display: block; }
   canvas.media { object-fit: contain; }
   .bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
   .bar > div { height: 100%; width: 0; background: var(--accent); transition: width 0.1s linear; }
   .fname { font-family: ui-monospace, Menlo, monospace; font-size: 0.86rem; word-break: break-all; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
-  .check { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--ink-2); }
+  .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.92rem; color: var(--ink-2); cursor: pointer; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+  .settings { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+  .settings .lab { display: block; font-size: 0.84rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  @media (max-width: 760px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* 撮り方のコツ・先生へ（たたむ欄） */
+  details.tips summary { cursor: pointer; font-weight: 700; font-size: 1.02rem; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  details.tips summary::-webkit-details-marker { display: none; }
+  details.tips summary::after { content: "＋ 開く"; font-size: 0.8rem; color: var(--muted); font-weight: 500; margin-left: auto; }
+  details.tips[open] summary::after { content: "− 閉じる"; }
+  .tipgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  @media (max-width: 760px) { .tipgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tip { margin: 0; background: var(--surface-2); border-radius: 12px; padding: 10px; text-align: center; }
+  .tip svg { width: 100%; height: auto; display: block; }
+  .tip figcaption { font-size: 0.86rem; color: var(--ink-2); margin-top: 6px; line-height: 1.5; }
+  .tip figcaption b { display: block; color: var(--ink); }
   .hidden { display: none !important; }
   .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
 </style>
 </head>
 <body>
-<div class="page">
+<main class="page">
   <header class="hero">
-    <div class="eyebrow">GLOWBOX ・ 動画の解析</div>
+    <div class="eyebrow">スマホ実験 · 動画 · 運動の記録</div>
     <h1>ストロボ動画メーカー</h1>
-    <p class="lede">撮った動画を読み込むと，一定の時間間隔 <span class="q">Δt</span> でコマを抜き出した「コマ送り」または「重ね写し（ストロボ写真）」の動画に変換します。動画のコマ数（fps）から <span class="q">Δt</span> を求め，ファイル名にも記します。動画はこの端末の中だけで処理し，外へは送りません。</p>
+    <p class="lede">撮った動画を読み込むと，一定の時間間隔 Δ<span class="q">t</span> でコマを抜き出した「コマ送り」または「重ね写し（ストロボ写真）」の動画に変換します。動画のコマ数（fps）から Δ<span class="q">t</span> を求め，ファイル名にも記します。動画はこの端末の中だけで処理し，外へは送りません。</p>
   </header>
 
   <section class="card">
@@ -103,8 +120,31 @@
       <input type="file" id="file" accept="video/*">
       <div>ここに動画をドロップするか，タップして選んでください（MP4・MOV など）</div>
     </label>
+    <div class="btn-row hidden" id="liveRow" style="margin-top:12px">
+      <button class="btn primary" id="camOpen">その場でカメラで撮る</button>
+      <span class="cam-hint">このページの中でカメラを使います。撮り終えると，そのまま読み込まれます。スローモーションで撮りたいときは，カメラアプリで撮ってから上の欄で選んでください。</span>
+    </div>
+    <div id="camBox" class="hidden" style="margin-top:12px">
+      <video id="camVideo" class="media" playsinline muted autoplay></video>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn accent big" id="recBtn" disabled>● 撮る</button>
+        <button class="btn big" id="recStop" disabled>■ 止める</button>
+        <span class="status" id="camStatus">カメラを準備しています</span>
+      </div>
+      <div class="settings" style="margin-top:12px">
+        <div id="camFpsBox" class="hidden"><span class="lab">撮るときのコマ数</span>
+          <div class="seg cam-seg" role="radiogroup" aria-label="撮るときのコマ数">
+            <label><input type="radio" name="camFps" value="30" checked><span>30 fps</span></label>
+            <label><input type="radio" name="camFps" value="60"><span>60 fps</span></label>
+          </div>
+        </div>
+        <button class="btn ghost" id="camClose">カメラを閉じる</button>
+      </div>
+      <p class="note" id="camNote">カメラを固定してから「● 撮る」を押し，運動が終わったら「■ 止める」を押してください。止めると，撮った動画がそのまま読み込まれます。</p>
+    </div>
+    <p class="note hidden" id="camMsg"></p>
     <div class="btn-row hidden" id="camRow" style="margin-top:12px">
-      <label class="btn" for="camFile">その場でカメラで撮る</label>
+      <label class="btn primary" for="camFile">カメラアプリで撮る</label>
       <input type="file" id="camFile" accept="video/*" capture="environment" hidden>
       <span class="cam-hint">撮り終えると，そのまま読み込まれます。スローモーションで撮りたいときは，カメラアプリで撮ってから上の欄で選んでください。</span>
     </div>
@@ -118,6 +158,59 @@
       </div>
       <p class="note" id="fpsNote"></p>
     </div>
+  </section>
+
+  <section class="card">
+    <details class="tips">
+      <summary><span class="card-title" style="margin:0"><span class="step">コツ</span>きれいに撮るための撮り方</span></summary>
+      <div class="tipgrid">
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <line x1="20" y1="100" x2="140" y2="100" stroke="#bfbcb0" stroke-width="2"/>
+            <line x1="40" y1="100" x2="46" y2="62" stroke="#3d3d3a" stroke-width="2.5"/><line x1="52" y1="100" x2="46" y2="62" stroke="#3d3d3a" stroke-width="2.5"/><line x1="64" y1="100" x2="46" y2="62" stroke="#3d3d3a" stroke-width="2.5"/>
+            <rect x="36" y="22" width="20" height="40" rx="4" fill="#fff" stroke="#141413" stroke-width="2.5"/>
+            <circle cx="46" cy="30" r="3" fill="#141413"/>
+            <path d="M60 42 L112 42" stroke="#d97757" stroke-width="2" stroke-dasharray="5 4"/>
+            <path d="M112 42 l-8 -5 v10 z" fill="#d97757"/>
+            <rect x="112" y="70" width="30" height="16" rx="3" fill="#fff" stroke="#141413" stroke-width="2"/>
+            <circle cx="119" cy="89" r="3" fill="#141413"/><circle cx="135" cy="89" r="3" fill="#141413"/>
+          </svg>
+          <figcaption><b>カメラを固定する</b>三脚やスタンドで立て，撮っている間は動かさない</figcaption>
+        </figure>
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <rect x="14" y="8" width="132" height="80" fill="#f7ebe4" stroke="#d6d3c7" stroke-width="1.5"/>
+            <line x1="14" y1="76" x2="146" y2="76" stroke="#3d3d3a" stroke-width="2"/>
+            <circle cx="30" cy="68" r="7" fill="#141413" opacity="0.25"/><circle cx="62" cy="68" r="7" fill="#141413" opacity="0.5"/><circle cx="102" cy="68" r="7" fill="#141413" opacity="0.75"/><circle cx="134" cy="68" r="7" fill="#141413"/>
+            <text x="80" y="104" text-anchor="middle" font-size="11" fill="#a8502f">無地の背景</text>
+          </svg>
+          <figcaption><b>背景は無地に</b>物体と色の違う紙や壁を後ろに。人が後ろを通らないように</figcaption>
+        </figure>
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <line x1="20" y1="30" x2="140" y2="30" stroke="#3d3d3a" stroke-width="2"/>
+            <circle cx="80" cy="22" r="7" fill="#141413"/>
+            <path d="M80 50 L80 78" stroke="#d97757" stroke-width="2" stroke-dasharray="5 4"/>
+            <path d="M80 50 l-5 8 h10 z" fill="#d97757"/>
+            <rect x="64" y="80" width="32" height="18" rx="3" fill="#fff" stroke="#141413" stroke-width="2"/>
+            <circle cx="80" cy="89" r="5" fill="none" stroke="#141413" stroke-width="2"/>
+          </svg>
+          <figcaption><b>真横から撮る</b>運動の向きとカメラを直角に。ななめだと間隔が縮んで写る</figcaption>
+        </figure>
+        <figure class="tip">
+          <svg viewBox="0 0 160 110" aria-hidden="true">
+            <circle cx="80" cy="46" r="18" fill="#f2c94c" stroke="#d9a520" stroke-width="2"/>
+            <g stroke="#d9a520" stroke-width="3" stroke-linecap="round">
+              <line x1="80" y1="10" x2="80" y2="20"/><line x1="80" y1="72" x2="80" y2="82"/><line x1="44" y1="46" x2="54" y2="46"/><line x1="106" y1="46" x2="116" y2="46"/>
+              <line x1="55" y1="21" x2="62" y2="28"/><line x1="98" y1="64" x2="105" y2="71"/><line x1="105" y1="21" x2="98" y2="28"/><line x1="62" y1="64" x2="55" y2="71"/>
+            </g>
+            <text x="80" y="100" text-anchor="middle" font-size="11" fill="#3d3d3a">ちらつく照明はさける</text>
+          </svg>
+          <figcaption><b>明るい所で</b>暗いと物体がぶれて写る。速い運動はスロー撮影で</figcaption>
+        </figure>
+      </div>
+      <p class="note">ものさしを運動の近くに一緒に写しておくと，重ね写しの写真から位置を読み取れます。</p>
+    </details>
   </section>
 
   <section class="card" id="setCard" aria-disabled="true">
@@ -139,7 +232,7 @@
         <span class="sub" id="nSub"></span>
       </div>
       <div class="field">
-        <label for="dtIn">間隔 <span class="q">Δt</span> [s] で指定</label>
+        <label for="dtIn">間隔 Δ<span class="q">t</span> [s] で指定</label>
         <input type="number" id="dtIn" min="0" step="any" disabled>
         <span class="sub">いちばん近いコマ数に合わせます。</span>
       </div>
@@ -156,16 +249,18 @@
     </div>
 
     <div class="grid-4" style="margin-top:16px">
-      <div class="stat"><div class="stat-label">間隔 <span class="q">Δt</span></div><div class="stat-value" id="sDt">—<small>s</small></div></div>
+      <div class="stat"><div class="stat-label">間隔 Δ<span class="q">t</span></div><div class="stat-value" id="sDt">—<small>s</small></div></div>
       <div class="stat"><div class="stat-label">抜き出すコマ数</div><div class="stat-value" id="sCount">—<small>コマ</small></div></div>
       <div class="stat"><div class="stat-label">できる動画の長さ</div><div class="stat-value" id="sOut">—<small>s</small></div></div>
       <div class="stat"><div class="stat-label">1秒あたり</div><div class="stat-value" id="sRate">—<small>コマ</small></div></div>
     </div>
 
-    <div style="margin-top:18px" class="btn-row">
+    <div style="margin-top:18px" class="settings">
+      <div><span class="lab">できあがりの形</span>
       <div class="seg" role="radiogroup" aria-label="できあがりの形">
         <label><input type="radio" name="mode" value="step" checked><span>コマ送り</span></label>
         <label><input type="radio" name="mode" value="strobe"><span>重ね写し（ストロボ）</span></label>
+      </div>
       </div>
       <div class="field" style="min-width:150px">
         <label for="speedIn">再生の速さ</label>
@@ -182,7 +277,7 @@
       </div>
     </div>
     <div class="btn-row" style="margin-top:12px">
-      <label class="check"><input type="checkbox" id="labelIn" checked> 動画の隅に <span class="q">Δt</span> と <span class="q">t</span> を書き込む</label>
+      <label class="check"><input type="checkbox" id="labelIn" checked> 動画の隅に Δ<span class="q">t</span> と <span class="q">t</span> を書き込む</label>
       <label class="check"><input type="checkbox" id="holdIn" checked> 最後のコマを1秒止める</label>
     </div>
     <p class="note">重ね写しは，最初のコマを背景として，その後のコマで背景と色が違う部分（動いた物体）だけを重ねていきます。背景が少し動いて汚れるときは感度の数を大きく，物体が薄いときは小さくしてください。三脚などでカメラを固定して撮ると，きれいに重なります。</p>
@@ -191,7 +286,7 @@
   <section class="card">
     <h2 class="card-title"><span class="step">3</span>動画をつくる</h2>
     <div class="btn-row">
-      <button class="btn accent" id="runBtn" disabled>ストロボ動画をつくる</button>
+      <button class="btn accent big" id="runBtn" disabled>ストロボ動画をつくる</button>
       <button class="btn" id="stopBtn" disabled>中止</button>
       <span class="status" id="status">動画を読み込んでください</span>
     </div>
@@ -209,8 +304,20 @@
     </div>
   </section>
 
-  <div class="site-foot">glowbox ・ strobo202611</div>
-</div>
+  <section class="card">
+    <details class="tips">
+      <summary><span class="card-title" style="margin:0"><span class="step">先生へ</span>授業での使い方</span></summary>
+      <ul class="howto" style="list-style:disc;padding-left:1.4em">
+        <li><b>運動の記録</b>：台車や落下する球を撮り，重ね写しの写真（PNG）を配ると，記録タイマーのテープの代わりに一定時間 Δ<span class="q">t</span> ごとの位置が読み取れます。位置 <span class="q">x</span> と時刻 <span class="q">t</span> の表から，<span class="q">x</span>–<span class="q">t</span> グラフ・<span class="q">v</span>–<span class="q">t</span> グラフをかく活動につなげられます。</li>
+        <li><b>コマ送り</b>は，1コマごとに時刻 <span class="q">t</span> を書き込んだ動画になります。投影しながら止めて位置を読ませるときに使います。</li>
+        <li>スマートフォンのスロー動画は，書き出すと 30 fps になることがあります。そのときは「撮影時のコマ数」に撮影の設定（240 など）を入れると，Δ<span class="q">t</span> が実際の時間になります。</li>
+        <li>MP4 の書き出しには，部品（mp4-muxer）をインターネットから読み込みます（jsDelivr）。動画そのものは送りません。読み込めないときや Safari などで使えないときは，ブラウザの録画で書き出します（できる動画の長さだけ時間がかかります）。</li>
+      </ul>
+    </details>
+  </section>
+
+  <p class="site-foot">物理実験ツール · 2026年12月版</p>
+</main>
 
 <script>
 (() => {
@@ -233,8 +340,10 @@
   }
   const SNAP = [15, 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 90, 100, 119.88, 120, 180, 239.76, 240, 480, 960];
   function snapFps(f) {
-    for (const s of SNAP) if (Math.abs(f - s) / s < 0.01) return s;
-    return Math.round(f * 100) / 100;
+    // 1% 以内の候補のうち，いちばん近いものに合わせる（30 を 29.97 と取り違えないように）
+    let best = null;
+    for (const s of SNAP) if (Math.abs(f - s) / s < 0.01 && (best === null || Math.abs(f - s) < Math.abs(f - best))) best = s;
+    return best !== null ? best : Math.round(f * 100) / 100;
   }
 
   /* ---------- MP4 / MOV からコマ数を読む（moov → trak → stts） ---------- */
@@ -321,8 +430,27 @@
   }
 
   /* ---------- 読み込み ---------- */
-  async function loadFile(file) {
+  /* WebM（Chrome の録画）は長さが Infinity になることがある。うんと先へ飛ばして長さを確定させる */
+  function fixDuration() {
+    return new Promise((resolve) => {
+      let fin = false;
+      const done = () => {
+        if (fin) return; fin = true;
+        video.removeEventListener("durationchange", check); video.removeEventListener("timeupdate", check);
+        const back = () => resolve();
+        video.addEventListener("seeked", back, { once: true }); setTimeout(back, 1500);
+        video.currentTime = 0;
+      };
+      const check = () => { if (Number.isFinite(video.duration) && video.duration > 0) done(); };
+      video.addEventListener("durationchange", check); video.addEventListener("timeupdate", check);
+      setTimeout(done, 6000);
+      video.currentTime = 1e101;
+    });
+  }
+
+  async function loadFile(file, opt) {
     if (!file || busy) return;
+    opt = opt || {};
     srcFile = file;
     if (srcUrl) URL.revokeObjectURL(srcUrl);
     srcUrl = URL.createObjectURL(file);
@@ -333,7 +461,8 @@
     try {
       await new Promise((res, rej) => { video.onloadedmetadata = res; video.onerror = () => rej(new Error("この動画はこのブラウザで開けません")); });
     } catch (e) { setStatus(e.message, "err"); return; }
-    duration = video.duration;
+    if (!(Number.isFinite(video.duration) && video.duration > 0)) { setStatus("動画の長さを調べています", "live"); await fixDuration(); }
+    duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (opt.secs || 0);
     setStat("sDur", fmt(duration, 2), "s");
     setStat("sSize", video.videoWidth + "×" + video.videoHeight);
 
@@ -344,10 +473,14 @@
     } catch (e) { /* 読めない形式 */ }
     if (!fps) {
       const m = await fpsByPlayback();
-      if (m) { fps = snapFps(m); note = "再生してコマの間隔を測りました。目安なので，撮影の設定と違えば直してください。"; }
+      const cf = opt.camFps;
+      if (cf && (!m || Math.abs(m - cf) / cf < 0.15)) {
+        // その場で撮った動画：測った値がカメラの設定とほぼ合えば，設定の値（30・60 など）を使う
+        fps = snapFps(cf); note = "カメラの設定（" + fpsText(fps) + " fps）を使いました。" + (m ? "再生して測った値（" + m.toFixed(1) + " fps）ともほぼ合っています。" : "");
+      } else if (m) { fps = snapFps(m); note = "再生してコマの間隔を測りました。目安なので，撮影の設定と違えば直してください。" + (cf ? "（カメラの設定は " + fpsText(cf) + " fps）" : ""); }
     }
     if (!fps) { fps = 30; note = "コマ数を読み取れませんでした。仮に 30 fps にしています。撮影の設定に合わせて直してください。"; }
-    $("fpsNote").textContent = note + " スマートフォンのスロー動画は，書き出し方によって 30 fps になっていることがあります。そのときは「撮影時のコマ数」に撮影の設定（240 など）を入れてください。";
+    $("fpsNote").textContent = note + (opt.camFps ? "" : " スマートフォンのスロー動画は，書き出し方によって 30 fps になっていることがあります。そのときは「撮影時のコマ数」に撮影の設定（240 など）を入れてください。");
 
     $("fpsIn").value = fpsText(fps);
     $("capIn").value = fpsText(fps);
@@ -383,7 +516,7 @@
     setStat("sCount", ok ? s.count : "—", "コマ");
     setStat("sOut", ok ? fmt(s.count * s.hold + s.lastHold, 2) : "—", "s");
     setStat("sRate", ok ? fmt(1 / s.dt, 2) : "—", "コマ");
-    $("nSub").innerHTML = ok ? "<span class='q'>Δt</span> = " + s.n + " ÷ " + fpsText(s.cap) + " = " + fmt(s.dt, 4) + " s" : "";
+    $("nSub").innerHTML = ok ? "Δ<span class='q'>t</span> = " + s.n + " ÷ " + fpsText(s.cap) + " = " + fmt(s.dt, 4) + " s" : "";
     if (document.activeElement !== $("dtIn") && ok) $("dtIn").value = fmt(s.dt, 4);
     $("thBox").classList.toggle("hidden", s.mode !== "strobe");
     $("runBtn").disabled = busy || !ok || s.count < 1;
@@ -399,14 +532,161 @@
   $("t1Now").addEventListener("click", () => { $("t1In").value = fmt(video.currentTime, 3); update(); });
 
   /* ---------- ファイルの受け取り ---------- */
-  $("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
-  /* その場で撮る：カメラの付いたタッチ端末（iPad・スマホ）だけに出す。PC では capture が効かずファイル選択になるため */
-  if (window.matchMedia && matchMedia("(pointer: coarse)").matches) $("camRow").classList.remove("hidden");
-  $("camFile").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
+  /* ほかの経路で読み込むときは，録画中でなければカメラを止める */
+  function loadOther(file) { if (!file) return; if (!rec) closeCam(); loadFile(file); }
+  $("file").addEventListener("change", (e) => { loadOther(e.target.files[0]); e.target.value = ""; });
+  $("camFile").addEventListener("change", (e) => { loadOther(e.target.files[0]); e.target.value = ""; });
   const drop = $("drop");
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); loadFile(e.dataTransfer.files[0]); });
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); loadOther(e.dataTransfer.files[0]); });
+
+  /* ---------- その場で撮る（ページの中のカメラ） ---------- */
+  const camVideo = $("camVideo");
+  let camStream = null, camFps = null, camWant = 30, camStarting = false;
+  let rec = null, recParts = [], recType = "", recT0 = 0, recTimer = 0, recFps = null, wakeLock = null;
+
+  function setCamStatus(text, cls) { const s = $("camStatus"); s.textContent = text; s.className = "status" + (cls ? " " + cls : ""); }
+  function recMime() {
+    if (!window.MediaRecorder) return null;
+    const ua = navigator.userAgent;
+    // Chrome・Android・Firefox は WebM，Safari（iPhone・iPad・Mac）は MP4 を先に試す
+    const webmFirst = /Chrome\/|Chromium\/|Firefox\/|Android/.test(ua);
+    const mp4 = ["video/mp4;codecs=avc1", "video/mp4"], webm = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const list = webmFirst ? webm.concat(mp4) : mp4.concat(webm);
+    return list.find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || null;
+  }
+  function stamp() {
+    const d = new Date(), p = (x) => String(x).padStart(2, "0");
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  async function wake() {
+    try {
+      if ("wakeLock" in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      }
+    } catch (e) { /* 使えない端末では何もしない */ }
+  }
+  function unwake() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+  function stopTracks() {
+    if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+    camVideo.srcObject = null;
+  }
+  function closeCam() {
+    stopTracks(); unwake();
+    clearInterval(recTimer);
+    $("camBox").classList.add("hidden");
+    $("camOpen").disabled = false;
+    $("recBtn").disabled = true; $("recStop").disabled = true;
+  }
+  function showFallback(msg) {
+    $("camMsg").textContent = msg; $("camMsg").classList.remove("hidden");
+    $("camRow").classList.remove("hidden");
+  }
+  function camFail(e) {
+    closeCam();
+    const n = e && e.name;
+    const why = n === "NotAllowedError" || n === "SecurityError" ? "カメラの使用が許可されませんでした。ブラウザの設定でカメラを許可するか，"
+      : n === "NotFoundError" || n === "OverconstrainedError" ? "使えるカメラが見つかりませんでした。"
+      : n === "NotReadableError" ? "カメラをほかのアプリが使っています。ほかのアプリを閉じるか，"
+      : "このページの中ではカメラを使えませんでした。";
+    showFallback(why + "「カメラアプリで撮る」を使うか，撮った動画を上の欄で選んでください。");
+  }
+
+  async function openCam(fps) {
+    if (camStarting || rec) return;
+    if (busy) { setCamStatus("動画をつくっている間は撮れません", "err"); return; }
+    camStarting = true;
+    stopTracks();
+    $("camMsg").classList.add("hidden");
+    $("camBox").classList.remove("hidden");
+    $("camOpen").disabled = true;
+    $("recBtn").disabled = true; $("recStop").disabled = true;
+    setCamStatus("カメラを準備しています", "live");
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: fps } },
+      });
+    } catch (e) { camStarting = false; camFail(e); return; }
+    camStarting = false;
+    const track = camStream.getVideoTracks()[0];
+    track.addEventListener("ended", () => { if (rec) stopRec(); else closeCam(); });
+    camVideo.muted = true;
+    camVideo.srcObject = camStream;
+    camVideo.play().catch(() => {});
+    const st = track.getSettings ? track.getSettings() : {};
+    camFps = st.frameRate || null;
+    let max = 0;
+    try { const c = track.getCapabilities && track.getCapabilities(); max = (c && c.frameRate && c.frameRate.max) || 0; } catch (e) {}
+    $("camFpsBox").classList.toggle("hidden", !(max >= 59));
+    document.querySelectorAll('input[name="camFps"]').forEach((r) => { r.checked = Number(r.value) === camWant; r.disabled = false; });
+    if (!recMime()) { closeCam(); showFallback("このブラウザはページの中で録画できません。「カメラアプリで撮る」を使うか，撮った動画を上の欄で選んでください。"); return; }
+    await wake();
+    let msg = "撮れます";
+    const info = [];
+    if (camFps) info.push(fpsText(snapFps(camFps)) + " fps");
+    if (st.width && st.height) info.push(st.width + "×" + st.height);
+    if (info.length) msg += "（" + info.join("，") + "）";
+    if (camFps && fps >= 59 && camFps < 55) msg += "。この端末では 60 fps で撮れません";
+    setCamStatus(msg);
+    $("recBtn").disabled = false;
+    $("camBox").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function tick() { setCamStatus("録画中 " + ((performance.now() - recT0) / 1000).toFixed(1) + " s", "live"); }
+  function startRec() {
+    if (!camStream || rec || busy) return;
+    const type = recMime();
+    try { rec = new MediaRecorder(camStream, { mimeType: type, videoBitsPerSecond: 12e6 }); }
+    catch (e) {
+      try { rec = new MediaRecorder(camStream); } catch (e2) { rec = null; showFallback("録画を始められませんでした。「カメラアプリで撮る」を使ってください。"); return; }
+    }
+    recType = rec.mimeType || type || "";
+    recParts = []; recFps = camFps;
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) recParts.push(e.data); };
+    rec.onstop = finishRec;
+    rec.start();
+    recT0 = performance.now();
+    $("recBtn").disabled = true; $("recStop").disabled = false;
+    document.querySelectorAll('input[name="camFps"]').forEach((r) => { r.disabled = true; });
+    clearInterval(recTimer); recTimer = setInterval(tick, 100); tick();
+  }
+  function stopRec() { if (rec && rec.state !== "inactive") { $("recStop").disabled = true; setCamStatus("動画をまとめています", "live"); rec.stop(); } }
+  function finishRec() {
+    clearInterval(recTimer);
+    const secs = (performance.now() - recT0) / 1000;
+    const base = (recType || "video/webm").split(";")[0].trim();
+    const blob = new Blob(recParts, { type: base });
+    rec = null; recParts = [];
+    closeCam();
+    if (!blob.size) { showFallback("録画できませんでした。もう一度撮るか，「カメラアプリで撮る」を使ってください。"); return; }
+    const file = new File([blob], "その場で撮影_" + stamp() + "." + (base.includes("mp4") ? "mp4" : "webm"), { type: base });
+    loadFile(file, { camFps: recFps, secs });
+    $("srcBox").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  function initCam() {
+    const live = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+    // ページの中で撮れないときは，カメラの付いたタッチ端末にだけ「カメラアプリで撮る」を出す（PC では capture が効かずファイル選択になるため）
+    if (live) $("liveRow").classList.remove("hidden");
+    else if (window.matchMedia && matchMedia("(pointer: coarse)").matches) $("camRow").classList.remove("hidden");
+    $("camOpen").addEventListener("click", () => openCam(camWant));
+    $("recBtn").addEventListener("click", startRec);
+    $("recStop").addEventListener("click", stopRec);
+    $("camClose").addEventListener("click", () => { if (rec) stopRec(); else closeCam(); });
+    document.querySelectorAll('input[name="camFps"]').forEach((r) => r.addEventListener("change", () => {
+      if (!r.checked || rec) return;
+      camWant = Number(r.value);
+      openCam(camWant);
+    }));
+    // ほかのタブ・アプリへ切り替えたら止める（録画中なら，そこまでを読み込む）
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { if (rec) stopRec(); else if (camStream) closeCam(); }
+    });
+    window.addEventListener("pagehide", () => { if (rec) stopRec(); stopTracks(); unwake(); });
+  }
 
   /* ---------- コマの取り出し ---------- */
   function seekTo(t) {
@@ -422,21 +702,23 @@
   function drawLabel(c, s, k) {
     if (!s.label) return;
     const W = c.canvas.width, H = c.canvas.height, fs = Math.max(16, Math.round(Math.min(W, H) * 0.045));
+    // [立体の前置き, 斜体の記号, 残り]：Δ は立体，t は斜体のセリフ体
     const lines = s.mode === "strobe"
-      ? [["Δt", " = " + fmt(s.dt, 3) + " s"], ["", (k + 1) + " コマ"]]
-      : [["Δt", " = " + fmt(s.dt, 3) + " s"], ["t", " = " + fmt(k * s.dt, 3) + " s"]];
+      ? [["Δ", "t", " = " + fmt(s.dt, 3) + " s"], ["", "", (k + 1) + " コマ"]]
+      : [["Δ", "t", " = " + fmt(s.dt, 3) + " s"], ["", "t", " = " + fmt(k * s.dt, 3) + " s"]];
     const pad = fs * 0.45, lh = fs * 1.25;
-    c.font = fs + "px 'Times New Roman', serif";
+    const UP = fs + "px 'Times New Roman', 'Hiragino Sans', sans-serif", IT = "italic " + fs + "px 'Times New Roman', Times, serif";
     let w = 0;
-    lines.forEach(([sym, rest]) => { c.font = "italic " + fs + "px 'Times New Roman', Times, serif"; const a = c.measureText(sym).width; c.font = fs + "px 'Times New Roman', 'Hiragino Sans', sans-serif"; w = Math.max(w, a + c.measureText(rest).width); });
+    lines.forEach(([pre, sym, rest]) => { c.font = UP; let a = c.measureText(pre).width + c.measureText(rest).width; c.font = IT; a += c.measureText(sym).width; w = Math.max(w, a); });
     const bx = pad, by = H - pad - lines.length * lh - pad;
     c.fillStyle = "rgba(0,0,0,0.55)";
     c.fillRect(bx, by, w + pad * 2, lines.length * lh + pad);
     c.fillStyle = "#fff"; c.textBaseline = "top";
-    lines.forEach(([sym, rest], i) => {
+    lines.forEach(([pre, sym, rest], i) => {
       let x = bx + pad; const y = by + pad * 0.6 + i * lh;
-      c.font = "italic " + fs + "px 'Times New Roman', Times, serif"; c.fillText(sym, x, y); x += c.measureText(sym).width;
-      c.font = fs + "px 'Times New Roman', 'Hiragino Sans', sans-serif"; c.fillText(rest, x, y);
+      c.font = UP; c.fillText(pre, x, y); x += c.measureText(pre).width;
+      c.font = IT; c.fillText(sym, x, y); x += c.measureText(sym).width;
+      c.font = UP; c.fillText(rest, x, y);
     });
   }
 
@@ -582,6 +864,8 @@
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }, "image/png");
   });
+
+  initCam();
 })();
 </script>
 </body>

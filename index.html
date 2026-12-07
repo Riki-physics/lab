@@ -42,6 +42,11 @@
     margin-left:auto;font-size:.76rem;color:var(--sub);
     background:var(--chip);border-radius:99px;padding:.15rem .6rem;white-space:nowrap;
   }
+  .lv{font-size:.74rem;font-weight:600;border-radius:99px;padding:.1rem .6rem;white-space:nowrap}
+  .lv-es{background:#e8f3dc;color:#3f6b1f}
+  .lv-jh{background:#e3eaf5;color:#2b4a7a}
+  @media (prefers-color-scheme: dark){ .lv-es{background:#2c3a22;color:#b9dc9a} .lv-jh{background:#26303f;color:#a9c1e6} }
+  .school-lead{margin:.2rem 0 0;color:var(--sub);font-size:.9rem}
   var{font-family:"Times New Roman",Times,serif;font-style:italic}
   footer{
     margin-top:3.5rem;padding-top:1.4rem;border-top:1px solid var(--line);
@@ -71,8 +76,11 @@
     <span class="name">等間隔マーカー実験</span><span class="date">2026年11月</span>
     <span class="desc">タップの間隔から <var>x</var>–<var>t</var> グラフと <var>v</var>–<var>t</var> グラフを描く。Excel・Numbers・JSON で保存できる。</span></a></li>
   <li><a href="cameragate202612.html">
-    <span class="name">カメラ光電門</span><span class="date">2026年12月</span>
-    <span class="desc">カメラの映像にゲートを置き，振り子の周期や2点間の平均の速さを測る。小学生向け表示あり。Excel・Numbers・JSON で保存できる。</span></a></li>
+    <span class="name">ゲートタイマー</span><span class="date">2026年12月</span>
+    <span class="desc">カメラの映像にゲートを置き，物体が通過した時刻を記録する。振り子の周期や2点間の平均の速さを測る。Excel・Numbers・JSON で保存できる。</span></a></li>
+  <li><a href="strobo202612.html">
+    <span class="name">ストロボ動画メーカー</span><span class="date">2026年12月</span>
+    <span class="desc">動画やその場で撮った映像から一定時間ごとのコマを抜き出し，重ね写し・コマ送りの画像や MP4 をつくる。</span></a></li>
 </ul>
 
 <h2>波動</h2>
@@ -80,13 +88,13 @@
 <ul>
   <li><a href="soundwave202612.html">
     <span class="name">音の波形を見よう</span><span class="date">2026年12月</span>
-    <span class="desc">マイクで音の波形を表示し，1周期を自動でマークする。保存した音を重ねてくらべられる。小学生向け表示あり。</span></a></li>
+    <span class="desc">マイクで音の波形を表示し，1周期を自動でマークする。保存した音を何本でも重ねてくらべられる。</span></a></li>
   <li><a href="soundspeed202612.html">
     <span class="name">音の速さを測ろう</span><span class="date">2026年12月</span>
     <span class="desc">反響（やまびこ）法と2台のスマホを使う方法で音の速さを測る。Excel・Numbers・JSON で保存できる。</span></a></li>
-  <li><a href="fft202611.html">
-    <span class="name">FFT ピーク周波数と音名</span><span class="date">2026年11月</span>
-    <span class="desc">マイク入力の周波数解析。ピークをドレミの音名で表示する。Excel・Numbers・JSON で保存できる。</span></a></li>
+  <li><a href="fft202612.html">
+    <span class="name">FFT ピーク周波数と音名</span><span class="date">2026年12月</span>
+    <span class="desc">マイク入力の周波数解析。ピーク周波数と音名を大きく表示し，倍音の位置にも印をつける。対数軸では鍵盤の目盛りつき。Excel・Numbers・JSON で保存できる。</span></a></li>
   <li><a href="doppler202611.html">
     <span class="name">ドップラー効果の測定</span><span class="date">2026年11月</span>
     <span class="desc">ドップラー効果の測定と記録（観測者モード・音源モード）。Excel・Numbers・JSON で保存できる。</span></a></li>
@@ -117,10 +125,40 @@
     <span class="desc">ルーレット形式で指名する。人数だけ・氏名・グループ名の名簿に対応。全画面表示可。</span></a></li>
   <li><a href="datafit202611.html">
     <span class="name">散布図＆フィッティングツール</span><span class="date">2026年11月</span>
-    <span class="desc"><var>x</var>, <var>y</var> データをグラフ化し、最小二乗法で近似曲線をフィットする。JSON の読み込み、Excel・JSON での書き出しに対応。</span></a></li>
+    <span class="desc"><var>x</var>, <var>y</var> データをグラフ化し，最小二乗法で近似曲線をフィットする。JSON の読み込み，Excel・JSON での書き出しに対応。</span></a></li>
   <li><a href="repeat202611.html">
     <span class="name">繰り返し測定の比較ツール</span><span class="date">2026年11月</span>
-    <span class="desc">同じ測定を繰り返したセンサーデータを重ねて表示し、再現性を比べる。JSON の読み込み、Excel・JSON での書き出しに対応。</span></a></li>
+    <span class="desc">同じ測定を繰り返したセンサーデータを重ねて表示し，再現性を比べる。JSON の読み込み，Excel・JSON での書き出しに対応。</span></a></li>
+</ul>
+
+<h2>小学校・中学校向け</h2>
+<p class="cat-lead">小学校・中学校の理科の単元に合わせ，ことばと画面を学年に合わせて作り直した版</p>
+<p class="school-lead"><span class="lv lv-es">小学校</span></p>
+<ul>
+  <li><a href="soundwave_es202612.html">
+    <span class="name">音の ふるえを 見よう</span><span class="lv lv-es">小学校 3年</span><span class="date">2026年12月</span>
+    <span class="desc">「光と音の性質」。音が出ている物のふるえをグラフで見て，大きい音と小さい音の山の高さをくらべる。ドレミの音も出せる。</span></a></li>
+  <li><a href="strobo_es202612.html">
+    <span class="name">動きを かさねて 見よう</span><span class="lv lv-es">小学校 3・5年</span><span class="date">2026年12月</span>
+    <span class="desc">「風とゴムの力の働き」「振り子の運動」。その場で撮った動画から，同じ時間ごとの写真を重ねて動きを見る。</span></a></li>
+  <li><a href="cameragate_es202612.html">
+    <span class="name">ふりこタイマー</span><span class="lv lv-es">小学校 5年</span><span class="date">2026年12月</span>
+    <span class="desc">「振り子の運動」。10往復を自動で数えて1往復する時間を求め，長さ・重さ・ふれはばの条件ごとにくらべる。</span></a></li>
+</ul>
+<p class="school-lead" style="margin-top:1.4rem"><span class="lv lv-jh">中学校</span></p>
+<ul>
+  <li><a href="soundwave_jh202612.html">
+    <span class="name">音の波形を見よう</span><span class="lv lv-jh">中学校 1年</span><span class="date">2026年12月</span>
+    <span class="desc">「光と音」。音の大小は振幅，高低は振動数。波形を重ねてくらべ，縦線で周期を測って振動数を求める。</span></a></li>
+  <li><a href="soundspeed202612.html">
+    <span class="name">音の速さを測ろう</span><span class="lv lv-jh">中学校 1年</span><span class="date">2026年12月</span>
+    <span class="desc">「光と音」。反響（やまびこ）法と2台のスマホを使う方法で，音の速さを測る。</span></a></li>
+  <li><a href="strobo_jh202612.html">
+    <span class="name">ストロボ写真で運動を調べる</span><span class="lv lv-jh">中学校 3年</span><span class="date">2026年12月</span>
+    <span class="desc">「運動の規則性」。一定時間ごとのコマを重ね写しにし，記録テープの代わりに移動距離と平均の速さを表にする。</span></a></li>
+  <li><a href="cameragate_jh202612.html">
+    <span class="name">ゲートタイマー</span><span class="lv lv-jh">中学校 3年</span><span class="date">2026年12月</span>
+    <span class="desc">「運動の規則性」「力学的エネルギー」。カメラの映像に置いたゲートで通過時刻を測り，振り子の周期や平均の速さを求める。</span></a></li>
 </ul>
 
 <footer>

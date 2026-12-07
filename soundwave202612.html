@@ -187,11 +187,10 @@
 
   /* ---------- このツール専用 ---------- */
   .hidden { display: none !important; }
-  body.mode-es .jh { display: none !important; }
-  body.mode-jh .es { display: none !important; }
-
-  .mode-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .mode-bar .lbl { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+  .grade-badge {
+    display: inline-block; margin-bottom: 10px; padding: 3px 12px; border-radius: 999px;
+    background: #e3eaf5; color: #2b4a7a; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em;
+  }
 
   .alert {
     margin-top: 12px; padding: 12px 14px; border-radius: 12px;
@@ -243,9 +242,6 @@
   details.more > summary::after { content: "＋ 開く"; margin-left: auto; font-size: 0.82rem; color: var(--muted); font-weight: 600; }
   details.more[open] > summary::after { content: "− 閉じる"; }
   details.more[open] > summary { margin-bottom: 12px; }
-  /* 小学生向け：ふるえの大きさだけを大きく出す */
-  body.mode-es .readout { grid-template-columns: minmax(0, 1fr); }
-  body.mode-es .readout .amp-stat .stat-value { font-size: clamp(2.2rem, 9vw, 3.2rem); font-family: var(--serif); }
   .legend i.band { height: 12px; width: 18px; border-radius: 3px; vertical-align: -2px; background: rgba(217,119,87,0.22); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
   .cap-panel { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--surface-2); }
   .cap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; }
@@ -280,19 +276,12 @@
   .hint ul { margin: 0; padding-left: 1.3em; font-size: 0.92rem; color: var(--ink-2); line-height: 1.8; }
 </style>
 </head>
-<body class="mode-jh">
+<body>
   <main class="page">
     <header class="hero">
-      <div class="eyebrow">スマホ実験 · マイク · 小学3年／中学1年</div>
-      <h1><span class="es">音のふるえを見よう</span><span class="jh">音の波形を見よう</span></h1>
-      <p class="lede"><span class="es">音が出ている物はふるえています。マイクで拾った音のふるえを，グラフで見て，保存して重ねてくらべます。</span><span class="jh">マイクで拾った音の波形（オシロスコープ）を表示し，振幅と振動数を調べます。鳴った音は自動でとらえるので，保存していくつでも重ねてくらべられます。</span></p>
-      <div class="mode-bar">
-        <span class="lbl">表示</span>
-        <div class="seg" role="radiogroup" aria-label="表示の切り替え">
-          <label><input type="radio" name="mode" value="es" id="modeEs"><span>小学生向け</span></label>
-          <label><input type="radio" name="mode" value="jh" id="modeJh" checked><span>中学生向け</span></label>
-        </div>
-      </div>
+      <div class="eyebrow">スマホ実験 · マイク</div>
+      <h1>音の波形を見よう</h1>
+      <p class="lede">マイクで拾った音の波形（オシロスコープ）を表示し，振幅と振動数を調べます。鳴った音は自動でとらえるので，保存していくつでも重ねてくらべられます。</p>
     </header>
 
     <section class="card">
@@ -307,21 +296,21 @@
     </section>
 
     <section class="card">
-      <h2 class="card-title"><span class="step">2</span><span class="es">音のふるえのようす</span><span class="jh">音の波形</span></h2>
+      <h2 class="card-title"><span class="step">2</span>音の波形</h2>
       <div class="grid-2 readout">
-        <div class="stat big-f jh">
+        <div class="stat big-f">
           <div class="stat-label">振動数 <span class="q">f</span>（自動で計算）</div>
           <div class="stat-value"><span data-v="freq">—</span><small>Hz</small></div>
         </div>
         <div class="stat amp-stat">
-          <div class="stat-label"><span class="es">ふるえの大きさ（グラフの山の高さ）</span><span class="jh">振幅（相対値）</span></div>
+          <div class="stat-label">振幅（相対値）</div>
           <div class="stat-value"><span data-v="amp">—</span></div>
-          <div class="stat-label jh" style="margin-top:4px">周期 <span class="q">T</span> = <span data-v="period">—</span> ms</div>
+          <div class="stat-label" style="margin-top:4px">周期 <span class="q">T</span> = <span data-v="period">—</span> ms</div>
         </div>
       </div>
 
       <div class="meter-wrap">
-        <div class="meter-head"><span>音の大きさ</span><span class="db jh" id="dbView">— dB（目安）</span></div>
+        <div class="meter-head"><span>音の大きさ</span><span class="db" id="dbView">— dB（目安）</span></div>
         <div class="meter"><div class="meter-fill" id="meterFill"></div><div class="meter-peak" id="meterPeak"></div></div>
         <div class="meter-scale"><span>小さい</span><span>大きい</span></div>
       </div>
@@ -333,7 +322,7 @@
       <div class="chart-box" style="margin-top:12px"><canvas class="chart" id="wave"></canvas></div>
       <div class="legend" id="legend">
         <span><i style="background:#141413"></i><span id="legendLive">いまの音</span></span>
-        <span id="legendBand"><i class="band"></i><span class="es">1 回のふるえ</span><span class="jh">1 周期</span>（音を感知したとき）</span>
+        <span id="legendBand"><i class="band"></i>1 周期（音を感知したとき）</span>
       </div>
 
       <div class="ctrl-row">
@@ -348,7 +337,7 @@
           <button class="btn sm" id="yIn" type="button" aria-label="大きく見る">＋</button>
         </div>
       </div>
-      <p class="note"><span class="es">グラフの山が高いほど，ふるえが大きい（大きい音）。</span><span class="jh">縦は振動の大きさ（マイクの最大を 100 とした相対値），横は時間 <span class="q">t</span> [ms]（1 ms ＝ 1000 分の 1 秒）。</span></p>
+      <p class="note">縦は振動の大きさ（マイクの最大を 100 とした相対値），横は時間 <span class="q">t</span> [ms]（1 ms ＝ 1000 分の 1 秒）。</p>
 
       <div class="cursor-panel jh hidden" id="cursorPanel">
         <p class="note" style="margin:0 0 10px;color:var(--ink-2)"><span>縦線 1・2 を指でドラッグして山の頂上に合わせ，時間 Δ<span class="q">t</span> をはかります。山をタップすると印がつき，Δ<span class="q">t</span> の間の振動の回数 <span class="q">n</span> を数えます（1 の上の山は数えないので灰色の印になります）。</span></p>
@@ -380,15 +369,15 @@
 
     <section class="card" id="savedCard">
       <h2 class="card-title"><span class="step">3</span>とらえた音を保存して重ねる</h2>
-      <p class="note" style="margin:0 0 10px;color:var(--ink-2)"><span class="es">音を鳴らすと，自動でとらえます（音が消えても残ります）。「この音を保存」を押すと，下のグラフに重なります。</span><span class="jh">音を鳴らすと自動でとらえます（音が消えても残り，次の音で入れかわります）。「この音を保存」を押すと，下のグラフに重なります。</span></p>
+      <p class="note" style="margin:0 0 10px;color:var(--ink-2)">音を鳴らすと自動でとらえます（音が消えても残り，次の音で入れかわります）。「この音を保存」を押すと，下のグラフに重なります。</p>
       <div class="cap-panel">
         <div class="cap-head"><span class="cap-title">いまとらえた音</span><span class="status" id="capStatus">「はじめる」を押すと，鳴った音を自動でとらえます</span></div>
         <div class="cap-row">
           <div class="cap-graph"><canvas class="cap-chart" id="capWave" aria-label="とらえた音の波形"></canvas></div>
           <div class="cap-info">
             <div class="cap-name" id="capName">—</div>
-            <div class="cap-sub jh"><span class="q">f</span> = <span id="capF">—</span> Hz，<span class="q">T</span> = <span id="capT">—</span> ms</div>
-            <div class="cap-sub"><span class="es">ふるえの大きさ</span><span class="jh">振幅</span> <span id="capAmp">—</span></div>
+            <div class="cap-sub"><span class="q">f</span> = <span id="capF">—</span> Hz，<span class="q">T</span> = <span id="capT">—</span> ms</div>
+            <div class="cap-sub">振幅 <span id="capAmp">—</span></div>
           </div>
         </div>
         <button class="btn accent big" id="saveBtn" type="button" disabled>＋ この音を保存</button>
@@ -396,16 +385,16 @@
 
       <div class="chart-box" style="margin-top:12px"><canvas class="chart" id="saved" aria-label="保存した音を重ねたグラフ"></canvas></div>
       <div class="legend" id="savedLegend"></div>
-      <p class="note" id="savedNote"><span class="es">横のはばは，保存した中でいちばんゆっくりふるえる音の 3 回ぶんに自動でそろいます。山の高さは，とらえたときのふるえの大きさのままです。</span><span class="jh">横のはばは，表示している波形のうち周期がいちばん長い音の 3 周期ぶんに自動でそろいます。どの波形も，下から上へ 0 を横切る点を <span class="q">t</span> = 0 にそろえています。縦は振幅（相対値）のままです。</span></p>
+      <p class="note" id="savedNote">横のはばは，表示している波形のうち周期がいちばん長い音の 3 周期ぶんに自動でそろいます。どの波形も，下から上へ 0 を横切る点を <span class="q">t</span> = 0 にそろえています。縦は振幅（相対値）のままです。</p>
 
       <div class="table-wrap" style="margin-top:12px">
         <table class="data saved-table">
           <thead><tr>
             <th>表示</th>
             <th>名前</th>
-            <th class="jh"><span class="q">f</span> [Hz]</th>
-            <th><span class="es">大きさ</span><span class="jh">振幅</span></th>
-            <th><span class="es">1 つめの何倍</span><span class="jh">1 つめとの比</span></th>
+            <th><span class="q">f</span> [Hz]</th>
+            <th>振幅</th>
+            <th>1 つめとの比</th>
             <th>消す</th>
           </tr></thead>
           <tbody id="savedBody"></tbody>
@@ -415,7 +404,7 @@
         <button class="btn ghost" id="clearAll" type="button" disabled>全部消す</button>
         <span class="note" style="margin:0" id="savedCount"></span>
       </div>
-      <p class="note">同じスマホ・同じ距離でくらべます。表の色の四角を押すと，その線をかくす・見せるを切りかえます。名前は表の中で書きかえられます。<span class="jh">値は機種で変わる相対値です。</span></p>
+      <p class="note">同じスマホ・同じ距離でくらべます。表の色の四角を押すと，その線をかくす・見せるを切りかえます。名前は表の中で書きかえられます。値は機種で変わる相対値です。</p>
     </section>
 
     <section class="card">
@@ -423,7 +412,7 @@
       <p class="note" style="margin:0 0 12px;color:var(--ink-2)"><b>もう 1 台のスマホで鳴らすと，きれいに測れます。</b></p>
       <div class="presets" id="presets"></div>
       <div class="ctrl-row">
-        <div class="ctrl jh">
+        <div class="ctrl">
           <span class="lbl">振動数</span>
           <div class="num-ctrl">
             <button class="btn sm" id="fDown" type="button">−10</button>
@@ -432,7 +421,7 @@
           </div>
           <span>Hz</span>
         </div>
-        <div class="ctrl jh">
+        <div class="ctrl">
           <button class="btn sm" id="fHalf" type="button">÷2</button>
           <button class="btn sm" id="fDouble" type="button">×2</button>
         </div>
@@ -448,18 +437,13 @@
         <button class="btn accent" id="playBtn" type="button">♪ 鳴らす</button>
         <span class="status" id="playStatus">止まっています</span>
       </div>
-      <p class="note"><span class="es">「大」と「小」で山の高さが約 5 倍ちがいます。</span><span class="jh">「大」と「小」で振幅が約 5 倍，×2 で振動数が 2 倍（1 オクターブ上）。鳴らしたまま音名を押しかえると，その音を新しくとらえます。</span>鳴らないときはマナーモードを解除してください。</p>
+      <p class="note">「大」と「小」で振幅が約 5 倍，×2 で振動数が 2 倍（1 オクターブ上）。鳴らしたまま音名を押しかえると，その音を新しくとらえます。鳴らないときはマナーモードを解除してください。</p>
     </section>
 
     <section class="card">
       <details class="more hint">
         <summary><span class="step" style="font-family:var(--serif);font-size:.82rem;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 10px">先生へ</span>授業での使い方</summary>
-        <h3>小学 3 年「音の性質」</h3>
-        <ul>
-          <li>輪ゴム・太鼓・トライアングルを鳴らすと波形が出て，ふるえが止まると平らになる（音が出ている物はふるえている）。</li>
-          <li>鳴った音はボタンを押さなくても自動でとらえ，音が消えたあとも残ります（すぐ消える音も，鳴り終わってから落ち着いて保存できます）。弱く→強くたたいて 1 回ずつ「この音を保存」すると，強いほど山が高い（ふるえが大きい）ことが重ねたグラフで分かります。</li>
-          <li>「小学生向け」の表示では，ふるえの大きさだけを出します（音の高さ・振動数は中学校の内容なので出しません）。発表などで直接開くときは，アドレスの末尾に <code>?mode=es</code> をつけると小学生向けで開きます。</li>
-        </ul>
+        <p class="note" style="margin:0 0 12px"><a href="soundwave_es202612.html">小学生向け（小学 3 年）</a>　<a href="soundwave_jh202612.html">中学生向け（中学 1 年）</a></p>
         <h3>中学 1 年「音の性質」</h3>
         <ul>
           <li>モノコード：弦を短く・強く張る・細くすると振動数が大きく（高い音），強くはじくと振幅が大きく（大きい音）なる。</li>
@@ -1320,7 +1304,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   // ---------- 状態 ----------
   let actx = null, stream = null, srcNode = null, analyser = null, buf = null, sr = 48000;
   let running = false, rafId = 0, frame = 0;
-  let mode = "jh", winMs = 20, yIdx = 1;
+  let winMs = 20, yIdx = 1;
   let liveSeg = null, held = null;
   let freqHist = [], freqNow = null, ampNow = 0, lastEstOk = 0;
   let meterPeak = 0, meterPeakT = 0;
@@ -1336,18 +1320,6 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   const setV = (key, text) => document.querySelectorAll(`[data-v="${key}"]`).forEach(el => { el.textContent = text; });
   function setStatus(text, kind) { statusEl.textContent = text; statusEl.className = "status" + (kind ? " " + kind : ""); }
   function showError(text) { errBox.textContent = text; errBox.classList.toggle("hidden", !text); }
-
-  function setMode(m) {
-    mode = m === "es" ? "es" : "jh";
-    document.body.classList.toggle("mode-es", mode === "es");
-    document.body.classList.toggle("mode-jh", mode === "jh");
-    $(mode === "es" ? "modeEs" : "modeJh").checked = true;
-    try { localStorage.setItem("soundwave-mode", mode); } catch (e) { /* 保存できなくてもよい */ }
-    canvas.style.touchAction = held && mode === "jh" ? "none" : "";
-    renderSaved();
-    updateCapture();
-    drawAll();
-  }
 
   // ---------- 画面スリープ防止 ----------
   async function requestWake() {
@@ -1563,7 +1535,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     holdBtn.textContent = "▶ 動かす";
     $("legendLive").textContent = "止めた波形";
     cursorPanel.classList.remove("hidden");
-    canvas.style.touchAction = mode === "jh" ? "none" : "";
+    canvas.style.touchAction = "none";
     setStatus("止めています", "done");
     updateReadout();
     updateCursorPanel();
@@ -1629,11 +1601,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
       series,
       xRange: [0, winMs],
       yRange: [-yr, yr],
-      xLabel: mode === "es" ? { text: "時間（1000 分の 1 秒）" } : { sym: "t", unit: "ms" },
-      yLabel: mode === "es" ? { text: "ふるえ" } : { text: "音の振動（相対値）" },
+      xLabel: { sym: "t", unit: "ms" },
+      yLabel: { text: "音の振動（相対値）" },
     });
     if (held) drawCursors();
-    else if (liveSeg && liveSeg.band) drawBand(canvas, geom, liveSeg.band, mode === "es" ? "1 回のふるえ" : "1 周期");
+    else if (liveSeg && liveSeg.band) drawBand(canvas, geom, liveSeg.band, "1 周期");
   }
 
   // 最小単位（1 周期）の印：となり合う 2 つの立ち上がりの 0 交差の間を色の帯で塗る
@@ -1725,7 +1697,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   //（2 を山に合わせたあと，その山にも印をつけられるように）
   let dragCand = -1;
   canvas.addEventListener("pointerdown", e => {
-    if (!held || !geom || mode !== "jh") return;
+    if (!held || !geom) return;
     const { px, py } = localPos(e);
     const d = cur.map(t => Math.abs(geom.X(t) - px));
     const i = d[0] <= d[1] ? 0 : 1;
@@ -1828,7 +1800,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     for (let k = 0; k < lim; k++) { const x = X(segTime(capt, k)), v = Y(capt.data[k]); k ? ctx.lineTo(x, v) : ctx.moveTo(x, v); }
     ctx.stroke();
     ctx.fillStyle = "#a8502f"; ctx.font = `600 12px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillText(mode === "es" ? "1 回のふるえ" : "1 周期", (X(0) + X(t1)) / 2, 6);
+    ctx.fillText("1 周期", (X(0) + X(t1)) / 2, 6);
   }
 
   // ---------- 保存（ボタンを押したときだけ） ----------
@@ -1856,21 +1828,18 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   }
 
   function escHtml(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
-  function ratioText(v) { return v.toFixed(v < 10 ? 1 : 0); }
 
   function renderSaved() {
     const body = $("savedBody");
     const first = saved[0];
     if (!saved.length) body.innerHTML = '<tr><td colspan="6" class="empty">まだありません。音をとらえたら「この音を保存」を押します。</td></tr>';
     else body.innerHTML = saved.map((w, i) => {
-      const ratio = mode === "es"
-        ? (first.amp > 0 ? `約 ${ratioText(w.amp / first.amp)} 倍` : "—")
-        : (i === 0 ? "1" : (w.freq / first.freq).toFixed(2));
+      const ratio = i === 0 ? "1" : (w.freq / first.freq).toFixed(2);
       // 表示：線の色の四角（✓ があれば表示中。押すと かくす／見せる）
       return `<tr data-id="${w.id}" class="${w.show ? "" : "off"}">` +
         `<td><button class="vis" type="button" data-act="toggle" aria-pressed="${w.show}" aria-label="${escHtml(w.name)} を${w.show ? "かくす" : "見せる"}" style="--c:${w.color}">${w.show ? "✓" : ""}</button></td>` +
         `<td><input class="name" type="text" value="${escHtml(w.name)}" aria-label="名前" maxlength="20"></td>` +
-        `<td class="jh">${fmtF(w.freq)}</td><td>${fmtAmp(w.amp)}</td><td>${ratio}</td>` +
+        `<td>${fmtF(w.freq)}</td><td>${fmtAmp(w.amp)}</td><td>${ratio}</td>` +
         `<td><button class="del" type="button" data-act="del" aria-label="${escHtml(w.name)} を消す">✕</button></td></tr>`;
     }).join("");
     $("clearAll").disabled = !saved.length;
@@ -1910,8 +1879,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
       series,
       xRange: [0, span],
       yRange: [-yr, yr],
-      xLabel: mode === "es" ? { text: "時間（1000 分の 1 秒）" } : { sym: "t", unit: "ms" },
-      yLabel: mode === "es" ? { text: "ふるえ" } : { text: "音の振動（相対値）" },
+      xLabel: { sym: "t", unit: "ms" },
+      yLabel: { text: "音の振動（相対値）" },
     });
     savedCanvas.dataset.span = span.toFixed(4);
     savedCanvas.dataset.yr = yr.toFixed(4);
@@ -2002,7 +1971,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   // ---------- ボタンなど ----------
   function buildWinSeg() {
     $("winSeg").innerHTML = WIN_CHOICES.map(w =>
-      `<label><input type="radio" name="win" value="${w}"${w === winMs ? " checked" : ""}><span>${w}<span class="jh">&nbsp;ms</span></span></label>`).join("");
+      `<label><input type="radio" name="win" value="${w}"${w === winMs ? " checked" : ""}><span>${w}&nbsp;ms</span></label>`).join("");
     $("winSeg").querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
       winMs = Number(inp.value);
       cur = cur.map(t => Math.min(t, winMs));
@@ -2014,7 +1983,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
 
   function buildPresets() {
     $("presets").innerHTML = PRESETS.map(p =>
-      `<button class="btn" type="button" data-f="${p.f}">${p.name}<small class="jh">${p.f} Hz</small></button>`).join("");
+      `<button class="btn" type="button" data-f="${p.f}">${p.name}<small>${p.f} Hz</small></button>`).join("");
     $("presets").querySelectorAll(".btn").forEach(b => b.addEventListener("click", () => {
       setOscFreq(Number(b.dataset.f));
       if (!osc) playTone();
@@ -2030,7 +1999,6 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   }
 
   function wire() {
-    document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => setMode(r.value)));
     startBtn.addEventListener("click", startMic);
     endBtn.addEventListener("click", stopMic);
     holdBtn.addEventListener("click", () => (held ? release() : doHold()));
@@ -2114,15 +2082,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     buildWinSeg();
     buildPresets();
     wire();
-    let m = null;
-    try {
-      const q = new URLSearchParams(location.search).get("mode");
-      m = q === "es" || q === "jh" ? q : localStorage.getItem("soundwave-mode");
-    } catch (e) { m = null; }
     setOscFreq(oscFreq);
     setYIdx(yIdx);
     renderSaved();
-    setMode(m || "jh");
+    updateCapture();
+    drawAll();
   }
   init();
 })();

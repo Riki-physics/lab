@@ -1,0 +1,2269 @@
+<!DOCTYPE html>
+<!--
+  ふりこタイマー（小学生向け，202612）
+  小学 5 年「振り子の運動」用。中学生向けは cameragate_jh202612.html。
+  スマホのカメラ映像の上に「ゲート」（細い長方形）を置き，おもりがゲートを通った時刻を記録する。
+  2 回の通過で 1 往復とし，10 往復の時間から 1 往復の時間を求める。条件（長さ・重さ・振れ幅）ごとに表に並べ，棒グラフで比べる。
+  映像は端末の中だけで処理し，外へは送らない。外部ライブラリなし。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>【小学校】ふりこの1往復する時間をしらべよう（ふりこタイマー）</title>
+<style>
+  :root {
+    --bg: #fdf8ee; --surface: #ffffff; --surface-2: #fbf3e4; --surface-3: #f5ecdb;
+    --ink: #2e2a24; --ink-2: #4a443b; --muted: #776f62;
+    --line: #eadfca; --line-strong: #d9cbb0;
+    --accent: #ef8443; --accent-ink: #a9501c; --accent-soft: #fde8d8;
+    --leaf-bg: #e8f3dc; --leaf: #3f6b1f;
+    --sky-bg: #e2effa; --sky: #2d6496;
+    --sun-bg: #fff4cc; --ok: #3f7d2e; --warn: #b4541f; --warn-bg: #fdeee2;
+    --len: #ef8443; --mass: #4f8fd1; --amp: #5fa548;
+    --radius: 22px;
+    --maru: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "BIZ UDPGothic", "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; font-size: 18px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--maru); font-size: 18px; line-height: 1.75; }
+  .page { max-width: 860px; margin: 0 auto; padding: 22px 14px 60px; }
+  ruby rt { font-size: 0.5em; }
+  .hidden { display: none !important; }
+
+  /* ---------- はじめ ---------- */
+  .hero { text-align: center; margin-bottom: 18px; }
+  .badge { display: inline-block; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.06em; background: var(--leaf-bg); color: var(--leaf); border-radius: 999px; padding: 4px 14px; margin-bottom: 10px; }
+  .hero h1 { font-size: clamp(1.55rem, 6.4vw, 2.2rem); line-height: 1.45; margin: 0 0 10px; font-weight: 800; letter-spacing: 0.02em; }
+  .hero h1 .hl { color: var(--accent-ink); }
+  .hero p { margin: 0 auto; max-width: 32em; color: var(--ink-2); }
+  .goal { background: var(--sun-bg); border-radius: var(--radius); padding: 16px 18px; margin: 16px 0 18px; display: flex; gap: 14px; align-items: flex-start; }
+  .goal svg { flex: none; width: 54px; height: 54px; }
+  .goal b { display: block; font-size: 1.08rem; margin-bottom: 2px; }
+  .flow { list-style: none; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .flow a { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); background: var(--surface); border: 2px solid var(--line); border-radius: 18px; padding: 10px 4px; font-size: 0.95rem; font-weight: 700; text-align: center; line-height: 1.35; min-height: 56px; }
+  .flow .n { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+
+  /* ---------- 手順のカード ---------- */
+  .step { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 18px 16px 20px; margin-bottom: 18px; scroll-margin-top: 10px; }
+  .step-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 1.35rem; font-weight: 800; line-height: 1.4; }
+  .step-head .num { flex: none; width: 50px; height: 50px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; box-shadow: 0 3px 0 #c9662c; }
+  .step p { margin: 8px 0; }
+  .say { font-size: 1.02rem; color: var(--ink-2); }
+
+  .btn { appearance: none; font: inherit; font-size: 1.12rem; font-weight: 800; min-height: 56px; padding: 10px 24px; border-radius: 18px; border: 2px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 0.05s ease, background 0.15s ease; }
+  .btn:active:not(:disabled) { transform: translateY(2px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.go { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 4px 0 #c9662c; }
+  .btn.go:active:not(:disabled) { box-shadow: 0 2px 0 #c9662c; }
+  .btn.blue { background: var(--sky); border-color: var(--sky); color: #fff; box-shadow: 0 4px 0 #1f4a70; }
+  .btn.wide { width: 100%; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+  .btn-row .btn { flex: 1 1 auto; }
+  .btn:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, .chip:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; color: var(--ink-2); background: var(--surface-2); border-radius: 999px; padding: 6px 16px; margin-top: 12px; line-height: 1.5; }
+  .pill::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); flex: none; }
+  .pill.live::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .pill.done::before { background: var(--ok); }
+  .pill.err { background: var(--warn-bg); color: var(--warn); }
+  .pill.err::before { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  /* イラスト */
+  .pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 6px; }
+  @media (max-width: 640px) { .pics { grid-template-columns: minmax(0, 1fr); } }
+  .pic { margin: 0; background: var(--surface-2); border-radius: 18px; padding: 10px 12px 12px; display: flex; flex-direction: column; align-items: center; }
+  .pic svg { width: 100%; max-width: 300px; height: auto; display: block; }
+  @media (max-width: 640px) { .pic svg { max-width: 250px; } }
+  .pic figcaption { font-size: 1.02rem; text-align: center; margin-top: 6px; line-height: 1.6; }
+  .pic figcaption b { display: block; font-size: 1.08rem; }
+
+  /* 映像 */
+  .stage { position: relative; margin: 12px auto 0; width: 100%; aspect-ratio: 16 / 9; background: #3a352d; border-radius: 18px; overflow: hidden; }
+  .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  body.recording .stage canvas { touch-action: auto; cursor: default; }
+  .stage .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #f3ead8; font-size: 1.05rem; padding: 20px; pointer-events: none; }
+  .lamp { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 16px; border-radius: 18px; background: var(--surface-2); font-weight: 700; min-height: 64px; transition: background 0.1s ease; }
+  .lamp .dot { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #d9cbb0; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.12); }
+  .lamp.learn .dot { background: #f2c94c; animation: pulse 1s ease-in-out infinite; }
+  .lamp.ready { background: var(--leaf-bg); color: var(--leaf); }
+  .lamp.ready .dot { background: #8cc06a; }
+  .lamp.pass { background: var(--accent); color: #fff; }
+  .lamp.pass .dot { background: #fff; }
+
+  /* 条件 */
+  .conds { display: grid; gap: 14px; margin-top: 10px; }
+  .cond { background: var(--surface-2); border-radius: 18px; padding: 12px 14px 14px; border-left: 8px solid var(--c); }
+  .cond-name { font-weight: 800; font-size: 1.1rem; margin-bottom: 6px; }
+  .cond-in { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cond-in input { font: inherit; font-size: 1.3rem; font-weight: 700; width: 6em; min-height: 56px; padding: 6px 14px; border: 2px solid var(--line-strong); border-radius: 14px; background: #fff; color: var(--ink); text-align: right; }
+  .cond-in .unit { font-size: 1.15rem; font-weight: 700; margin-right: 6px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { appearance: none; font: inherit; font-size: 1.05rem; font-weight: 700; min-height: 56px; min-width: 64px; padding: 6px 14px; border-radius: 999px; border: 2px solid var(--line-strong); background: #fff; color: var(--ink-2); cursor: pointer; }
+  .chip.on { background: var(--c); border-color: var(--c); color: #fff; }
+  .rule { display: flex; gap: 10px; align-items: center; background: var(--sky-bg); color: var(--sky); border-radius: 16px; padding: 10px 14px; margin-top: 12px; font-weight: 700; }
+  .rule svg { flex: none; width: 36px; height: 36px; }
+  ol.how { margin: 12px 0 0; padding-left: 1.6em; }
+  ol.how li { margin: 4px 0; padding-left: 0.2em; }
+
+  /* 数える */
+  .counter { text-align: center; margin-top: 14px; background: var(--surface-2); border-radius: 18px; padding: 14px 10px; }
+  .counter .big { font-size: clamp(3rem, 16vw, 4.4rem); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .counter .big small { font-size: 0.38em; font-weight: 700; color: var(--muted); margin-left: 4px; }
+  .dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .dots i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line-strong); background: #fff; }
+  .dots i.on { background: var(--accent); border-color: var(--accent); }
+  .counter .sub { color: var(--muted); font-size: 0.98rem; }
+
+  /* 結果 */
+  .results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 520px) { .results { grid-template-columns: minmax(0, 1fr); } }
+  .res { background: var(--surface-2); border-radius: 18px; padding: 12px 16px; }
+  .res.main { background: var(--accent-soft); }
+  .res-label { font-weight: 700; color: var(--ink-2); }
+  .res-value { font-size: clamp(2.1rem, 10vw, 2.8rem); font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .res-value small { font-size: 0.45em; margin-left: 4px; color: var(--ink-2); }
+  .formula { margin-top: 10px; background: #fff; border: 2px dashed var(--line-strong); border-radius: 16px; padding: 10px 14px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+  .warnbox { background: var(--warn-bg); color: var(--warn); border-radius: 16px; padding: 12px 14px; margin-top: 12px; font-weight: 700; }
+  .subhead { font-size: 1.2rem; font-weight: 800; margin: 22px 0 6px; display: flex; align-items: center; gap: 8px; }
+  .subhead::before { content: ""; width: 8px; height: 1.3em; border-radius: 4px; background: var(--accent); }
+
+  /* 表（1回ずつのカード） */
+  .explist { display: grid; gap: 10px; margin-top: 8px; }
+  .exp { background: var(--surface-2); border-radius: 18px; padding: 10px 12px 12px; }
+  .exp-top { display: flex; align-items: center; gap: 10px; }
+  .exp-no { font-weight: 800; white-space: nowrap; background: #fff; border-radius: 999px; padding: 2px 12px; }
+  .exp-t { margin-left: auto; text-align: right; line-height: 1.3; }
+  .exp-t b { font-size: 1.5rem; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+  .exp-t span { display: block; white-space: nowrap; font-size: 0.95em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .exp .del { appearance: none; border: 2px solid var(--line-strong); background: #fff; color: var(--muted); font: inherit; font-size: 1.1rem; width: 48px; height: 48px; border-radius: 14px; cursor: pointer; flex: none; }
+  .exp-conds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .exp-conds label { display: flex; flex-direction: column; gap: 2px; font-weight: 700; border-top: 5px solid var(--c); background: #fff; border-radius: 12px; padding: 6px 8px 8px; }
+  .exp-conds .in { display: flex; align-items: center; gap: 4px; }
+  .exp-conds input { font: inherit; font-weight: 700; width: 100%; min-width: 0; min-height: 48px; border: 2px solid var(--line); border-radius: 10px; text-align: center; background: var(--surface-2); color: var(--ink); }
+  .exp-conds input:focus { border-color: var(--sky); background: #fff; outline: none; }
+  .exp-empty { background: var(--surface-2); border-radius: 16px; padding: 14px 16px; color: var(--ink-2); }
+
+  /* くらべる */
+  .cmp { background: var(--surface-2); border-radius: 18px; padding: 14px 14px 16px; margin-top: 12px; border-top: 8px solid var(--c); }
+  .cmp h3 { margin: 0; font-size: 1.15rem; }
+  .cmp .same { color: var(--muted); font-size: 0.95rem; margin: 2px 0 8px; }
+  .cmp canvas { width: 100%; height: 230px; display: block; background: #fff; border-radius: 14px; }
+  .cmp .say-box { background: #fff; border-radius: 14px; padding: 10px 14px; margin-top: 10px; font-weight: 700; }
+  .cmp .say-box .hint { display: block; font-weight: 500; color: var(--warn); margin-top: 6px; }
+  .cmp-empty { background: var(--surface-2); border-radius: 16px; padding: 14px 16px; margin-top: 10px; color: var(--ink-2); }
+  .again { color: var(--ink-2); margin-top: 12px; font-size: 1rem; }
+
+  /* ---------- 先生へ（大人向け，ふつうの文字の大きさ） ---------- */
+  details.teacher { background: #fff; border: 2px solid var(--line); border-radius: var(--radius); padding: 0 16px; margin-top: 26px; font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif; font-size: 15px; line-height: 1.7; }
+  details.teacher summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 60px; font-size: 17px; font-weight: 700; }
+  details.teacher summary::-webkit-details-marker { display: none; }
+  details.teacher summary::after { content: "＋ 開く"; white-space: nowrap; margin-left: auto; font-size: 14px; color: var(--muted); font-weight: 500; }
+  details.teacher[open] summary::after { content: "− 閉じる"; }
+  details.teacher[open] { padding-bottom: 18px; }
+  .t-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .t-sec h4 { margin: 0 0 8px; font-size: 15.5px; }
+  .t-sec ul { margin: 0; padding-left: 1.3em; }
+  .t-sec p { margin: 6px 0; }
+  .t-note { font-size: 13.5px; color: var(--muted); }
+  .t-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .t-row label { display: inline-flex; align-items: center; gap: 6px; }
+  .t-btn { appearance: none; font: inherit; font-size: 14.5px; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink); cursor: pointer; min-height: 40px; }
+  .t-btn:disabled { opacity: 0.45; cursor: default; }
+  .t-row input[type="number"], .t-row select { font: inherit; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; width: 5em; background: #fff; color: var(--ink); }
+  .seg { display: inline-flex; background: var(--surface-3); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg label { position: relative; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { display: inline-block; padding: 6px 12px; border-radius: 8px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg input:checked + span { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+  .drop { display: block; border: 2px dashed var(--line-strong); border-radius: 12px; padding: 14px; text-align: center; cursor: pointer; background: var(--surface-2); margin-top: 8px; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop input { display: none; }
+  .src-camera .s-file, .src-file .s-camera { display: none !important; }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: #fff; margin-top: 8px; }
+  .chart { width: 100%; display: block; }
+  #sigChart { touch-action: none; }
+  .t-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  @media (max-width: 640px) { .t-stats { grid-template-columns: minmax(0, 1fr); } }
+  .t-stat { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
+  .t-stat .l { font-size: 12.5px; color: var(--muted); }
+  .t-stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .t-stat .v small { font-size: 12px; color: var(--muted); margin-left: 3px; font-weight: 500; }
+  .sheet-wrap { overflow: auto; max-height: 300px; border: 1px solid var(--line-strong); border-radius: 6px; margin-top: 8px; }
+  table.sheet { border-collapse: collapse; font-size: 13.5px; min-width: 100%; font-variant-numeric: tabular-nums; }
+  table.sheet th, table.sheet td { border: 1px solid #ddd3c0; padding: 3px 9px; text-align: right; white-space: nowrap; }
+  table.sheet thead th { background: #f1ebde; text-align: center; position: sticky; top: 0; }
+  table.sheet td.txt { text-align: center; }
+  table.sheet tr.flag td { background: #fbefe8; }
+  .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
+  .export-msg { font-size: 13.5px; color: var(--muted); min-height: 1.4em; margin-top: 6px; }
+  .export-msg.ok { color: var(--ok); }
+  .export-msg.err { color: var(--warn); }
+  .site-foot { text-align: center; font-size: 0.85rem; color: var(--muted); margin-top: 26px; }
+</style>
+</head>
+<body class="src-camera">
+<main class="page">
+  <header class="hero">
+    <div class="badge">小学校 5年 理科</div>
+    <h1>ふりこの <span class="hl">1<ruby>往復<rt>おうふく</rt></ruby></span> する時間を<br>しらべよう</h1>
+    <p>スマホの カメラが，ふりこの おもりが 通った回数を 数えて，時間を はかって くれるよ。</p>
+  </header>
+
+  <div class="goal">
+    <svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" fill="#ffd96a"/><circle cx="19" cy="23" r="3" fill="#5a4a2a"/><circle cx="35" cy="23" r="3" fill="#5a4a2a"/><path d="M18 33 Q27 41 36 33" fill="none" stroke="#5a4a2a" stroke-width="3" stroke-linecap="round"/></svg>
+    <div><b>しらべること</b>ふりこが 1往復する時間は，何によって かわるのかな？ 「ふりこの長さ」「おもりの重さ」「ふれはば」を 1つずつ かえて しらべよう。</div>
+  </div>
+
+  <ol class="flow" aria-label="手順">
+    <li><a href="#step1"><span class="n">1</span>スマホを<br>置く</a></li>
+    <li><a href="#step2"><span class="n">2</span>ゲートを<br>置く</a></li>
+    <li><a href="#step3"><span class="n">3</span>ふりこを<br>ゆらす</a></li>
+    <li><a href="#step4"><span class="n">4</span>結果を<br>見る</a></li>
+  </ol>
+
+  <!-- ① スマホを置く -->
+  <section class="step" id="step1">
+    <h2 class="step-head"><span class="num">1</span>スマホを 置こう</h2>
+    <div class="pics">
+      <figure class="pic">
+        <svg viewBox="0 0 240 170" aria-hidden="true">
+          <rect x="0" y="0" width="240" height="170" rx="16" fill="#fff7e6"/>
+          <rect x="10" y="138" width="220" height="12" rx="6" fill="#d8b98c"/>
+          <path d="M38 138 L54 96 L70 138" fill="none" stroke="#8a7a62" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="34" y="34" width="40" height="72" rx="9" fill="#4a5a7a"/>
+          <rect x="38" y="42" width="32" height="54" rx="4" fill="#bfe0f5"/>
+          <circle cx="54" cy="38" r="2.4" fill="#2b3550"/>
+          <path d="M78 62 L150 50 M78 76 L150 96" stroke="#ef8443" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>
+          <line x1="150" y1="18" x2="222" y2="18" stroke="#8a7a62" stroke-width="6" stroke-linecap="round"/>
+          <line x1="186" y1="18" x2="186" y2="96" stroke="#776f62" stroke-width="2.5"/>
+          <circle cx="186" cy="104" r="13" fill="#ef8443"/>
+          <circle cx="181" cy="99" r="4" fill="#fff" opacity="0.6"/>
+        </svg>
+        <figcaption><b>スマホを 立てよう</b>ふりこの 正面に 立てて，はかっている 間は うごかさないでね。</figcaption>
+      </figure>
+      <figure class="pic">
+        <svg viewBox="0 0 240 170" aria-hidden="true">
+          <rect x="0" y="0" width="240" height="170" rx="16" fill="#fff7e6"/>
+          <rect x="50" y="14" width="140" height="142" rx="6" fill="#ffffff" stroke="#d9cbb0" stroke-width="3"/>
+          <line x1="64" y1="26" x2="176" y2="26" stroke="#8a7a62" stroke-width="6" stroke-linecap="round"/>
+          <line x1="120" y1="26" x2="120" y2="106" stroke="#776f62" stroke-width="2.5"/>
+          <circle cx="120" cy="116" r="14" fill="#ef8443"/>
+          <circle cx="115" cy="111" r="4" fill="#fff" opacity="0.6"/>
+          <path d="M28 40 l6 -12 l6 12 l-6 12 z" fill="#ffd96a"/><path d="M200 120 l5 -10 l5 10 l-5 10 z" fill="#ffd96a"/>
+        </svg>
+        <figcaption><b>うしろに 白い紙</b>おもりと ちがう色の 紙を うしろに 立てよう。人が うしろを 通らないようにね。</figcaption>
+      </figure>
+      <figure class="pic">
+        <svg viewBox="0 0 240 170" aria-hidden="true">
+          <rect x="0" y="0" width="240" height="170" rx="16" fill="#fff7e6"/>
+          <circle cx="120" cy="80" r="34" fill="#ffd96a"/>
+          <g stroke="#f2b632" stroke-width="7" stroke-linecap="round">
+            <line x1="120" y1="18" x2="120" y2="32"/><line x1="120" y1="128" x2="120" y2="142"/><line x1="58" y1="80" x2="72" y2="80"/><line x1="168" y1="80" x2="182" y2="80"/>
+            <line x1="76" y1="36" x2="86" y2="46"/><line x1="154" y1="114" x2="164" y2="124"/><line x1="164" y1="36" x2="154" y2="46"/><line x1="86" y1="114" x2="76" y2="124"/>
+          </g>
+          <circle cx="109" cy="74" r="4" fill="#7a5a1a"/><circle cx="131" cy="74" r="4" fill="#7a5a1a"/>
+          <path d="M106 88 Q120 100 134 88" fill="none" stroke="#7a5a1a" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        <figcaption><b>明るい 所で</b>暗いと カメラが おもりを 見のがしやすく なるよ。</figcaption>
+      </figure>
+    </div>
+    <div class="btn-row s-camera">
+      <button class="btn go" id="camBtn" type="button">カメラを つける</button>
+      <button class="btn" id="flipBtn" type="button" disabled>カメラを 切りかえる</button>
+    </div>
+    <p class="say s-file">いまは 先生が えらんだ 動画を つかっているよ。</p>
+    <div><span class="pill" id="camStatus">カメラは まだ ついていないよ</span></div>
+  </section>
+
+  <!-- ② ゲートを置く -->
+  <section class="step" id="step2">
+    <h2 class="step-head"><span class="num">2</span>ゲートを 置こう</h2>
+    <p class="say">オレンジの わくが「ゲート」だよ。おもりが ゲートを 通るたびに，カメラが 数えるよ。</p>
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="overlay" aria-label="ゲートを置く場所"></canvas>
+      <div class="placeholder" id="placeholder">「カメラを つける」を おすと，ここに うつるよ</div>
+    </div>
+    <div class="lamp" id="lamp" aria-live="polite"><span class="dot"></span><span id="lampText">カメラを つけると，ここに ゲートの ようすが 出るよ</span></div>
+    <div class="pics" style="grid-template-columns:minmax(0,1fr);margin-top:14px">
+      <figure class="pic">
+        <svg viewBox="0 0 320 170" aria-hidden="true" style="max-width:420px">
+          <rect x="0" y="0" width="320" height="170" rx="16" fill="#fff7e6"/>
+          <line x1="90" y1="16" x2="230" y2="16" stroke="#8a7a62" stroke-width="6" stroke-linecap="round"/>
+          <path d="M100 118 Q160 160 220 118" fill="none" stroke="#c9b894" stroke-width="3" stroke-dasharray="6 6"/>
+          <line x1="160" y1="16" x2="160" y2="124" stroke="#776f62" stroke-width="2.5"/>
+          <circle cx="160" cy="134" r="14" fill="#ef8443"/>
+          <rect x="150" y="112" width="20" height="46" rx="3" fill="rgba(239,132,67,0.18)" stroke="#ef8443" stroke-width="3.5"/>
+          <circle cx="206" cy="146" r="13" fill="none" stroke="#3f7d2e" stroke-width="5"/>
+          <rect x="150" y="44" width="20" height="36" rx="3" fill="none" stroke="#c0392b" stroke-width="3" stroke-dasharray="5 4"/>
+          <path d="M196 52 l18 18 M214 52 l-18 18" stroke="#c0392b" stroke-width="5" stroke-linecap="round"/>
+          <text x="226" y="68" font-size="15" font-weight="700" fill="#c0392b" font-family="Hiragino Maru Gothic ProN, BIZ UDPGothic, sans-serif">糸だけ</text>
+          <text x="226" y="152" font-size="15" font-weight="700" fill="#3f7d2e" font-family="Hiragino Maru Gothic ProN, BIZ UDPGothic, sans-serif">おもり</text>
+        </svg>
+        <figcaption><b>おもりが いちばん下に 来る所に 置こう</b>画面を 指で タップすると，そこに ゲートが うつるよ。わくの 中を おさえて 動かすことも できるよ。糸だけの 所は ×。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ③ ふりこをゆらす -->
+  <section class="step" id="step3">
+    <h2 class="step-head"><span class="num">3</span>ふりこを ゆらそう</h2>
+    <p class="say"><b>まず，今回の 条件を 書こう。</b>数字を 書くか，ボタンで えらんでね。</p>
+    <div class="conds">
+      <div class="cond" style="--c:var(--len)">
+        <div class="cond-name">ふりこの長さ</div>
+        <div class="cond-in"><input type="text" inputmode="decimal" id="cLen" placeholder="50" aria-label="ふりこの長さ（cm）"><span class="unit">cm</span>
+          <div class="chips" data-for="cLen"><button type="button" class="chip" data-v="25">25</button><button type="button" class="chip" data-v="50">50</button><button type="button" class="chip" data-v="75">75</button><button type="button" class="chip" data-v="100">100</button></div>
+        </div>
+      </div>
+      <div class="cond" style="--c:var(--mass)">
+        <div class="cond-name">おもりの重さ</div>
+        <div class="cond-in"><input type="text" inputmode="decimal" id="cMass" placeholder="20" aria-label="おもりの重さ（g）"><span class="unit">g</span>
+          <div class="chips" data-for="cMass"><button type="button" class="chip" data-v="10">10</button><button type="button" class="chip" data-v="20">20</button><button type="button" class="chip" data-v="30">30</button><button type="button" class="chip" data-v="40">40</button></div>
+        </div>
+      </div>
+      <div class="cond" style="--c:var(--amp)">
+        <div class="cond-name">ふれはば</div>
+        <div class="cond-in"><input type="text" inputmode="decimal" id="cAmp" placeholder="10" aria-label="ふれはば（度）"><span class="unit">°</span>
+          <div class="chips" data-for="cAmp"><button type="button" class="chip" data-v="10">10</button><button type="button" class="chip" data-v="20">20</button><button type="button" class="chip" data-v="30">30</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="rule">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#2d6496"/><text x="18" y="25" text-anchor="middle" font-size="20" font-weight="800" fill="#fff" font-family="Hiragino Maru Gothic ProN, BIZ UDPGothic, sans-serif">1</text></svg>
+      <span>かえる条件は 1つだけ。ほかの 2つは 同じに しよう。</span>
+    </div>
+    <ol class="how">
+      <li>おもりを 横に 引いて，そっと はなそう。</li>
+      <li>ゆれ始めたら「はかる」を おそう。</li>
+      <li><span class="nC">10</span>往復 すると，自動で 止まるよ。</li>
+    </ol>
+    <div class="btn-row">
+      <button class="btn go" id="pStart" type="button" disabled>はかる</button>
+      <button class="btn" id="pStop" type="button" disabled>やめる</button>
+    </div>
+    <div><span class="pill" id="pStatus">カメラを つけてね</span></div>
+    <div class="counter" aria-live="polite">
+      <div class="big"><span id="pCount">0</span><small>/ <span class="nC">10</span>往復</small></div>
+      <div class="dots" id="pDots"></div>
+      <div class="sub" id="pCountSub">ゲートを 通った回数：0回</div>
+    </div>
+  </section>
+
+  <!-- ④ 結果 -->
+  <section class="step" id="step4">
+    <h2 class="step-head"><span class="num">4</span>結果を 見よう</h2>
+    <div class="results">
+      <div class="res"><div class="res-label" id="pTotalLabel">10往復の時間</div><div class="res-value" id="pTotal">—<small>秒</small></div></div>
+      <div class="res main"><div class="res-label">1往復の時間</div><div class="res-value" id="pMean">—<small>秒</small></div></div>
+    </div>
+    <div class="formula" id="pFormula">10往復の時間を 10で わると，1往復の時間が 出るよ</div>
+    <div class="warnbox hidden" id="pWarn"></div>
+    <button class="btn blue wide" id="addExp" type="button" style="margin-top:14px" disabled>この結果を 表に 入れる</button>
+    <div><span class="pill" id="expStatus">表は まだ からっぽだよ</span></div>
+
+    <div class="subhead">はかった 結果の 表</div>
+    <div class="explist" id="expTable"></div>
+    <p class="again">同じ 条件で 何回か はかると，平均が 出て，もっと たしかに なるよ。</p>
+
+    <div class="subhead">くらべてみよう</div>
+    <div id="compare"></div>
+  </section>
+
+  <!-- 先生へ -->
+  <details class="teacher" id="teacher">
+    <summary>先生へ（使い方・設定・データの保存）</summary>
+
+    <div class="t-sec">
+      <h4>このページについて</h4>
+      <ul>
+        <li>小学 5 年「振り子の運動」用です。スマホのカメラ映像に置いた「ゲート」を，おもりが通った時刻を自動で記録し，2 回の通過で 1 往復として <b>10 往復の時間 → 1 往復の時間</b>を求めます（教科書の測り方をそのまま自動化したもの）。</li>
+        <li>条件（長さ・重さ・振れ幅）を書いて「表に入れる」と，条件が 1 つだけ違う実験どうしを自動で組にし，棒グラフと短い文で比べます。同じ条件の実験は平均します。差が 3 %（または測定のずれの目安）未満なら「ほとんどかわらない」と表示します。重さ・振れ幅で差が出たときは，確かめる点（重さを変えたときの長さのずれ，振れ幅の大きすぎ）を児童向けの言葉で添えます。</li>
+        <li>児童向けの画面には fps・しきい値などの用語は出していません。検出の調整は下の「反応のグラフ」で行えます（ふだんは自動のままで構いません）。</li>
+        <li>映像はこの端末の中だけで処理し，外部へは送りません。記録は端末のブラウザ（localStorage）に残ります。</li>
+        <li>カメラが使えないときは，https のアドレスを Safari（iPhone）・Chrome（Android）で開き直してください。LINE などのアプリ内ブラウザでは使えないことがあります。</li>
+        <li>中学校（中 3「運動の規則性」・2 ゲートでの速さ）用：<a href="cameragate_jh202612.html">ゲートタイマー（中学生向け）</a></li>
+      </ul>
+    </div>
+
+    <div class="t-sec">
+      <h4>測定の設定</h4>
+      <div class="t-row">
+        <label>数える往復の回数 <input type="number" id="nCycles" min="1" max="50" step="1" value="10"></label>
+        <span>コマ数
+          <span class="seg" role="radiogroup" aria-label="コマの数">
+            <label><input type="radio" name="fps" value="30" checked><span>30 fps</span></label>
+            <label><input type="radio" name="fps" value="60"><span>60 fps</span></label>
+          </span>
+        </span>
+        <label><input type="checkbox" id="beepChk" checked> 通過したら音を鳴らす</label>
+      </div>
+      <div class="t-row" style="margin-top:10px">
+        <span>映像
+          <span class="seg" role="radiogroup" aria-label="映像">
+            <label><input type="radio" name="source" value="camera" checked><span>カメラ</span></label>
+            <label><input type="radio" name="source" value="file"><span>動画ファイル</span></label>
+          </span>
+        </span>
+        <button class="t-btn s-file" id="playBtn" type="button" disabled>再生して反応を見る</button>
+        <label class="s-file">再生の速さ <select id="rateSel"><option value="1">等倍</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
+      </div>
+      <label class="drop s-file" id="drop">
+        <input type="file" id="fileInput" accept="video/*">
+        ここに動画をドロップするか，タップして選んでください（カメラが使えないときの代わり）
+      </label>
+    </div>
+
+    <div class="t-sec">
+      <h4>反応のグラフ（上級者向けの調整）</h4>
+      <div class="chart-box"><canvas class="chart" id="sigChart" style="height:200px"></canvas></div>
+      <div class="t-note" id="sigInfo">カメラを起動すると，ゲートの中の変化がここに流れます。</div>
+      <div class="t-row" style="margin-top:6px">
+        <button class="t-btn" id="autoThrBtn" type="button">しきい値を自動にもどす</button>
+      </div>
+      <p class="t-note">点線（しきい値）をこえた山を「通過」として数えます。ふだんは自動で決まります。反応しすぎる・見のがすときは，点線を指で上下にドラッグしてください（グラフをタップしても動きます）。通過のすぐ後の小さな山は二重に数えないようにしています。ゲートの中が背景だけの間に，背景を自動で覚えます（はじめの約 1 秒，ゲートを動かしたときも）。</p>
+      <div class="t-stats">
+        <div class="t-stat"><div class="l">1 秒あたりのコマの数</div><div class="v" id="sFps">—<small>fps</small></div></div>
+        <div class="t-stat"><div class="l">1 コマの時間（時間の分解能）</div><div class="v" id="sFrame">—<small>s</small></div></div>
+        <div class="t-stat"><div class="l">時刻の取り方</div><div class="v" id="sTime" style="font-size:14px">—</div></div>
+      </div>
+      <p class="t-note" id="resNote">通過の時刻は前後のコマから補間して求めますが，ずれの目安は 1 コマ程度です。</p>
+    </div>
+
+    <div class="t-sec">
+      <h4>いま測った往復ごとの記録</h4>
+      <div class="t-row"><span>いちばん長い回と短い回の差：<b id="pRange">—</b></span></div>
+      <div class="sheet-wrap"><table class="sheet" id="pTable"></table></div>
+      <div class="chart-box"><canvas class="chart" id="pChart" style="height:220px"></canvas></div>
+      <p class="t-note" id="pResNote"></p>
+    </div>
+
+    <div class="t-sec" id="exportCard">
+      <h4>データの保存</h4>
+      <div class="t-row">
+        <button class="t-btn" type="button" data-export="xlsx">Excel で保存</button>
+        <button class="t-btn" type="button" data-export="numbers">Numbers 用に保存</button>
+        <button class="t-btn" type="button" data-export="json">JSON で保存</button>
+        <button class="t-btn" type="button" data-export="tsv">表をコピー（TSV）</button>
+      </div>
+      <p class="t-note">いま測った往復ごとの時間と，実験の表（条件と 1 往復の時間）を保存します。Excel・Numbers 用は表とグラフ入りの .xlsx です。JSON は「散布図＆フィッティングツール」で読み込めます。</p>
+      <p class="export-msg"></p>
+      <div class="t-row" style="margin-top:8px"><button class="t-btn" id="clearExps" type="button">実験の表をすべて消す</button></div>
+    </div>
+  </details>
+
+  <p class="site-foot">物理実験ツール · 2026年12月版</p>
+</main>
+
+<script id="gate-core">
+// ---------- 通過の検出・周期の計算（DOM を使わない純粋な部品。node でテストできる） ----------
+const GateCore = (() => {
+  "use strict";
+
+  function median(a) {
+    if (!a.length) return NaN;
+    const s = Array.from(a).sort((x, y) => x - y), m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  // RGBA の並び → 明るさ（0〜255）
+  function toLuma(data, n) {
+    const out = new Uint8Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) out[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+    return out;
+  }
+
+  // 何コマかの画素ごとの中央値を背景にする（ゲートを物が横切っていても背景が汚れにくい）
+  function medianBackground(frames) {
+    const n = frames[0].length, m = frames.length;
+    const out = new Float32Array(n), buf = new Float32Array(m);
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < m; k++) buf[k] = frames[k][i];
+      buf.sort();
+      out[i] = m % 2 ? buf[m >> 1] : (buf[m / 2 - 1] + buf[m / 2]) / 2;
+    }
+    return out;
+  }
+
+  // ゲート内の変化量：背景との明るさの差が pixThr をこえた画素の割合 [%]
+  function changeRatio(cur, bg, pixThr) {
+    let c = 0;
+    for (let i = 0; i < cur.length; i++) if (Math.abs(cur[i] - bg[i]) > pixThr) c++;
+    return cur.length ? 100 * c / cur.length : 0;
+  }
+
+  // 何も通っていないときに背景をゆっくり今の映像へ寄せる（明るさのゆっくりした変化に追従）
+  function blendBackground(bg, cur, rate) {
+    for (let i = 0; i < bg.length; i++) bg[i] += rate * (cur[i] - bg[i]);
+  }
+
+  // 2 つのコマの間で level を横切った時刻（直線で補間）
+  function crossTime(t0, s0, t1, s1, level) {
+    if (s1 === s0) return t1;
+    const f = (level - s0) / (s1 - s0);
+    return t0 + Math.min(1, Math.max(0, f)) * (t1 - t0);
+  }
+
+  // 通過の検出器（ゲート 1 本に 1 つ）。push(t, s) で 1 コマずつ渡すと，確定した通過を配列で返す。
+  //  ・はじめの learnTime 秒で「何もないときの変化量（基準値）」とゆらぎを覚える
+  //  ・しきい値（自動）＝ 基準値 ＋ max(k × ゆらぎ, minDelta)。通過が 2 回以上あれば山の高さの 20 % も下限にする
+  //  ・入ったとき・出たときは，どちらも「しきい値と基準値の中間（release）」を横切った時刻で測り，その中点を通過の時刻とする
+  //  ・出てから「2 コマ分（mergeFrames）」以内に再び入ったら同じ通過とみなす（おもりの光沢・模様で山が割れたとき）
+  //  ・通過の時刻が前の通過から deadTime 秒以内なら数えない（不感時間：影や糸による二重カウントを防ぐ）
+  //  ・maxInside 秒以上入ったままなら，背景が変わったとみなして覚え直す
+  //    （adaptInside のときは，通過が 3 回以上あれば「ふだんの通過の長さの 8 倍（1 秒以上）」まで縮める：照明が急に変わったときの空白を短くする）
+  //  ・通過ごとに，ゲートに入っていたコマの数（frames）も返す（1 コマだけなら速すぎて見のがしやすい）
+  function createDetector(opt) {
+    const o = Object.assign({ learnTime: 0.5, deadTime: 0.25, mergeGap: 0.03, mergeFrames: 2, maxInside: 4, adaptInside: false, minInside: 1, k: 6, minDelta: 8, release: 0.5, baseRate: 0.03, peakFrac: 0.2 }, opt || {});
+    const st = { ready: false, learnT0: null, learn: [], base: 0, noise: 1, manual: null, inside: false, armT: null, tIn: 0, peak: 0, nIn: 0, prev: null, pending: null, lastT: -Infinity, peaks: [], durs: [], rejected: 0, relearn: false, s: 0, dts: [] };
+    const gapLimit = () => Math.max(o.mergeGap, o.mergeFrames * (st.dts.length >= 3 ? median(st.dts) : 0));
+    const insideLimit = () => (o.adaptInside && st.durs.length >= 3 ? Math.min(o.maxInside, Math.max(o.minInside, 8 * median(st.durs))) : o.maxInside);
+
+    function autoThreshold() {
+      let th = st.base + Math.max(o.k * st.noise, o.minDelta);
+      if (st.peaks.length >= 2) {
+        const mp = median(st.peaks.slice(-8));
+        th = Math.max(th, st.base + o.peakFrac * (mp - st.base));
+      }
+      return Math.min(th, 95);
+    }
+    const threshold = () => (st.manual !== null ? st.manual : autoThreshold());
+    const releaseLevel = th => st.base + o.release * (th - st.base);
+
+    function finalize(p) {
+      const t = (p.tIn + p.tOut) / 2;
+      if (t - st.lastT < o.deadTime) { st.rejected++; return null; }
+      st.lastT = t;
+      st.peaks.push(p.peak);
+      if (st.peaks.length > 20) st.peaks.shift();
+      st.durs.push(p.tOut - p.tIn);
+      if (st.durs.length > 9) st.durs.shift();
+      return { t, tIn: p.tIn, tOut: p.tOut, peak: p.peak, frames: p.nIn };
+    }
+
+    function push(t, s) {
+      const out = [];
+      const emit = p => { const e = finalize(p); if (e) out.push(e); };
+      st.s = s;
+      if (st.prev && t > st.prev.t) { st.dts.push(t - st.prev.t); if (st.dts.length > 15) st.dts.shift(); }
+      if (!st.ready) {
+        if (st.learnT0 === null) st.learnT0 = t;
+        st.learn.push(s);
+        if (t - st.learnT0 >= o.learnTime && st.learn.length >= 5) {
+          st.base = median(st.learn);
+          st.noise = Math.max(0.5, 1.4826 * median(st.learn.map(v => Math.abs(v - st.base))));
+          st.ready = true;
+          st.learn = [];
+        }
+        st.prev = { t, s };
+        return out;
+      }
+      const th = threshold(), rl = releaseLevel(th);
+      const prev = st.prev || { t, s };
+      if (!st.inside) {
+        if (s >= rl) { if (st.armT === null) st.armT = prev.s < rl ? crossTime(prev.t, prev.s, t, s, rl) : t; }
+        else st.armT = null;
+        if (s > th) {
+          const tIn = st.armT !== null ? st.armT : crossTime(prev.t, prev.s, t, s, th);
+          if (st.pending && tIn - st.pending.tOut <= gapLimit()) {
+            st.tIn = st.pending.tIn;
+            st.peak = Math.max(st.pending.peak, s);
+            st.nIn = st.pending.nIn + 1;
+          } else {
+            if (st.pending) emit(st.pending);
+            st.tIn = tIn;
+            st.peak = s;
+            st.nIn = 1;
+          }
+          st.pending = null;
+          st.inside = true;
+          st.armT = null;
+        } else {
+          if (s < rl) {
+            st.base += o.baseRate * (s - st.base);
+            st.noise = Math.max(0.3, st.noise + o.baseRate * (Math.abs(s - st.base) - st.noise));
+          }
+          if (st.pending && t - st.pending.tOut > gapLimit()) { emit(st.pending); st.pending = null; }
+        }
+      } else {
+        st.peak = Math.max(st.peak, s);
+        if (s < rl) {
+          st.pending = { tIn: st.tIn, tOut: crossTime(prev.t, prev.s, t, s, rl), peak: st.peak, nIn: st.nIn };
+          st.inside = false;
+        } else {
+          st.nIn++;
+          if (t - st.tIn > insideLimit()) {
+            st.inside = false; st.pending = null; st.armT = null;
+            st.ready = false; st.learnT0 = null; st.learn = [];
+            st.relearn = true;
+          }
+        }
+      }
+      st.prev = { t, s };
+      return out;
+    }
+
+    function flush() {
+      const out = [];
+      if (st.pending) { const e = finalize(st.pending); if (e) out.push(e); st.pending = null; }
+      return out;
+    }
+
+    return {
+      push, flush, threshold,
+      get ready() { return st.ready; },
+      get inside() { return st.inside; },
+      get base() { return st.base; },
+      get noise() { return st.noise; },
+      get rejected() { return st.rejected; },
+      get deadTime() { return o.deadTime; },
+      isManual: () => st.manual !== null,
+      setManual(v) { st.manual = v === null ? null : Math.max(0.5, Math.min(99, v)); },
+      setDeadTime(v) { o.deadTime = v; },
+      idle() { return st.ready && !st.inside && !st.pending && st.s < releaseLevel(threshold()); },
+      consumeRelearn() { const r = st.relearn; st.relearn = false; return r; },
+    };
+  }
+
+  // 振り子：通過の時刻の列 → 1 往復ごとの時間（1 往復 = 2 回の通過）
+  //  periods[k] = times[2k+2] − times[2k]（重ならない 1 往復ずつ），total = 最初から nCycles 往復までの時間
+  function analyzePendulum(times, nCycles) {
+    const ts = Array.from(times).sort((a, b) => a - b);
+    const halfs = ts.slice(1).map((t, i) => t - ts[i]);
+    // ゲートが最下点からずれると半周期は交互に長短になるが，となり合う 2 つの和はいつも 1 往復の時間になる
+    const P = median(halfs.slice(1).map((h, i) => h + halfs[i]));
+    const maxN = nCycles > 0 ? nCycles : Infinity;
+    const periods = [];
+    for (let i = 0; i + 2 < ts.length && periods.length < maxN; i += 2) {
+      periods.push({ k: periods.length + 1, tStart: ts[i], tEnd: ts[i + 2], T: ts[i + 2] - ts[i] });
+    }
+    const n = periods.length;
+    const total = n ? periods[n - 1].tEnd - periods[0].tStart : null;
+    const used = n ? 2 * n : 0;
+    const warnings = [];
+    if (halfs.length >= 3) {
+      //  見落とし：半周期が 1 往復の 85 % 以上（1 回ぬけると，間が 1 往復ぶんになる）
+      //  余分　　：となり合う 2 つの和が 1 往復の 70 % 未満（1 つの半周期が 2 つに割れている）
+      const lim = Math.min(halfs.length, Math.max(used, 1));
+      for (let i = 0; i < lim; i++) {
+        const h = halfs[i];
+        if (h > 0.85 * P) { warnings.push({ index: i, kind: "miss", h }); continue; }
+        const pair = i + 1 < halfs.length ? h + halfs[i + 1] : Infinity;
+        if (pair < 0.7 * P && !warnings.some(w => w.index === i - 1 && w.kind === "extra")) {
+          warnings.push({ index: halfs[i + 1] < h && i + 1 < lim ? i + 1 : i, kind: "extra", h: Math.min(h, halfs[i + 1]) });
+        }
+      }
+    }
+    const Ts = periods.map(p => p.T);
+    return {
+      passages: ts.length, halfs, periods, n, total,
+      meanT: n ? total / n : null,
+      minT: n ? Math.min(...Ts) : null,
+      maxT: n ? Math.max(...Ts) : null,
+      done: n >= nCycles,
+      needed: 2 * nCycles + 1,
+      warnings,
+    };
+  }
+
+  // 振り子の不感時間：1 往復の時間（2 つ先の通過までの間の中央値）の 20 %（ただし base より短くしない）
+  //  半周期の中央値を使うと，ゲートが最下点からずれて半周期が長短になったとき短い方の通過を捨ててしまうので，1 往復を基準にする
+  function adaptiveDeadTime(times, base) {
+    if (times.length < 4) return base;
+    const ts = Array.from(times).slice(-9);
+    const P = median(ts.slice(2).map((t, i) => t - ts[i]));
+    return Math.max(base, 0.2 * P);
+  }
+
+  // 2 ゲート：[{ t, gate: "A"|"B" }] → 片方を通ってから maxGap 秒以内にもう片方を通った組を 1 回の測定にする
+  function pairGates(events, maxGap) {
+    const ev = Array.from(events).sort((a, b) => a.t - b.t);
+    const gap = maxGap > 0 ? maxGap : 10;
+    const trials = [];
+    for (let i = 0; i + 1 < ev.length;) {
+      const a = ev[i], b = ev[i + 1];
+      if (a.gate !== b.gate && b.t - a.t <= gap) {
+        trials.push({ from: a.gate, to: b.gate, t1: a.t, t2: b.t, dt: b.t - a.t });
+        i += 2;
+      } else i += 1;
+    }
+    return trials;
+  }
+
+  // コマの時刻の列 → fps（間隔の中央値から）
+  function estimateFps(times) {
+    if (times.length < 3) return null;
+    const d = times.slice(1).map((t, i) => t - times[i]).filter(x => x > 0);
+    const md = median(d);
+    return md > 0 ? 1 / md : null;
+  }
+
+  // 条件のくらべ：同じ条件の実験をまとめ（平均），条件が 1 つだけ違う組を返す
+  //  exps: [{ cond: { key: 値 }, T }]
+  function compareConditions(exps, keys) {
+    const norm = v => {
+      const t = String(v === undefined || v === null ? "" : v).trim().replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+      return t !== "" && Number.isFinite(Number(t)) ? String(Number(t)) : t;
+    };
+    const groups = [];
+    exps.forEach(e => {
+      if (!Number.isFinite(e.T)) return;
+      const sig = keys.map(k => norm(e.cond[k])).join("\u0001");
+      let g = groups.find(x => x.sig === sig);
+      if (!g) { g = { sig, cond: Object.fromEntries(keys.map(k => [k, norm(e.cond[k])])), Ts: [], members: [] }; groups.push(g); }
+      g.Ts.push(e.T);
+      g.members.push(e);
+    });
+    groups.forEach(g => { g.T = g.Ts.reduce((a, b) => a + b, 0) / g.Ts.length; });
+    const pairs = [];
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        const diff = keys.filter(k => groups[i].cond[k] !== groups[j].cond[k]);
+        if (diff.length !== 1) continue;
+        const a = groups[i], b = groups[j];
+        pairs.push({ key: diff[0], a, b, rel: Math.abs(b.T - a.T) / ((a.T + b.T) / 2) });
+      }
+    }
+    return { groups, pairs };
+  }
+
+  return { median, toLuma, medianBackground, changeRatio, blendBackground, crossTime, createDetector, analyzePendulum, adaptiveDeadTime, pairGates, estimateFps, compareConditions };
+})();
+if (typeof module !== "undefined") module.exports = GateCore;
+</script>
+<script>
+// ---------- 共通部品（202611 版の計測ツール）：グラフ描画と保存 ----------
+// 外部ライブラリは使わない（オフラインの iPad でも動くように）
+const Lab = (() => {
+  "use strict";
+
+  const COL = {
+    plot: "#ffffff",
+    grid: "#efede6",
+    axis: "#bfbcb0",
+    zero: "#9a978c",
+    text: "#73726c",
+    ink: "#141413",
+  };
+
+  // ---------- 数値・目盛り ----------
+
+  function niceStep(range, count) {
+    const raw = range / Math.max(1, count);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  }
+
+  function niceTicks(min, max, count) {
+    const step = niceStep(max - min, count);
+    const start = Math.floor(min / step + 1e-9) * step;
+    const end = Math.ceil(max / step - 1e-9) * step;
+    const ticks = [];
+    for (let v = start; v <= end + step * 1e-6; v += step) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+    return { ticks, step };
+  }
+
+  function decimalsFor(step) {
+    return Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+  }
+
+  function extent(values) {
+    const v = values.filter(Number.isFinite);
+    if (!v.length) return [0, 1];
+    let lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < 1e-12) { lo -= 1; hi += 1; }
+    return [lo, hi];
+  }
+
+  // ---------- グラフ ----------
+
+  // 軸の見出し：量の記号は Times New Roman の斜体，添字は小さく，単位は立体
+  function drawAxisLabel(ctx, label, x, y, rotate) {
+    if (!label) return;
+    const size = 15;
+    const parts = [];
+    if (label.sym) parts.push({ text: label.sym, font: `italic ${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.sub) parts.push({ text: label.sub, font: `italic ${Math.round(size * 0.72)}px "Times New Roman", Times, serif`, dy: size * 0.28 });
+    if (label.unit) parts.push({ text: (label.sym ? " " : "") + `[${label.unit}]`, font: `${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.text) parts.push({ text: label.text, font: `${size - 2}px ${getComputedStyle(document.body).fontFamily}`, dy: 0 });
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotate) ctx.rotate(-Math.PI / 2);
+    let total = 0;
+    parts.forEach(p => { ctx.font = p.font; p.w = ctx.measureText(p.text).width; total += p.w; });
+    let cx = -total / 2;
+    ctx.fillStyle = COL.ink;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    parts.forEach(p => { ctx.font = p.font; ctx.fillText(p.text, cx, p.dy); cx += p.w; });
+    ctx.restore();
+  }
+
+  // o = {
+  //   series: [{ pts: [{x, y}], color, mode: "line" | "dot" | "both", width, radius }],
+  //   xRange, yRange（省略で自動）, includeZeroY, xLabel / yLabel: { sym, sub, unit, text },
+  //   refLines: [{ y, color, dash, label }], marker: { x, y, color }
+  // }
+  // 戻り値はタップした位置から値を求めるための座標変換
+  function drawPlot(canvas, o) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth || 600, cssH = canvas.clientHeight || 300;
+    const pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const m = { l: 62, r: 14, t: 12, b: 50 };
+    const pw = Math.max(10, cssW - m.l - m.r), ph = Math.max(10, cssH - m.t - m.b);
+    const all = o.series.flatMap(s => s.pts);
+
+    let [x0, x1] = o.xRange || extent(all.map(p => p.x));
+    let [y0, y1] = o.yRange || extent(all.map(p => p.y));
+    if (!o.yRange && o.includeZeroY) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }
+    const xt = niceTicks(x0, x1, Math.max(3, Math.round(pw / 90)));
+    const yt = niceTicks(y0, y1, Math.max(3, Math.round(ph / 55)));
+    if (!o.xRange) { x0 = xt.ticks[0]; x1 = xt.ticks[xt.ticks.length - 1]; }
+    if (!o.yRange) { y0 = yt.ticks[0]; y1 = yt.ticks[yt.ticks.length - 1]; }
+
+    const X = x => m.l + (x - x0) / (x1 - x0) * pw;
+    const Y = y => m.t + ph - (y - y0) / (y1 - y0) * ph;
+
+    ctx.fillStyle = COL.plot;
+    ctx.fillRect(m.l, m.t, pw, ph);
+
+    // 目盛り線と数値
+    ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.fillStyle = COL.text;
+    ctx.lineWidth = 1;
+    const xd = decimalsFor(xt.step), yd = decimalsFor(yt.step);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    xt.ticks.forEach(v => {
+      if (v < x0 - 1e-9 || v > x1 + 1e-9) return;
+      const px = Math.round(X(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(px, m.t); ctx.lineTo(px, m.t + ph); ctx.stroke();
+      ctx.fillText(v.toFixed(xd), px, m.t + ph + 6);
+    });
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    yt.ticks.forEach(v => {
+      if (v < y0 - 1e-9 || v > y1 + 1e-9) return;
+      const py = Math.round(Y(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.fillText(v.toFixed(yd), m.l - 8, py);
+    });
+    if (y0 < 0 && y1 > 0) {
+      const py = Math.round(Y(0)) + 0.5;
+      ctx.strokeStyle = COL.zero;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+    }
+    ctx.strokeStyle = COL.axis;
+    ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw - 1, ph - 1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(m.l, m.t, pw, ph);
+    ctx.clip();
+
+    (o.refLines || []).forEach(r => {
+      const py = Y(r.y);
+      ctx.strokeStyle = r.color || COL.ink;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(r.dash || [6, 4]);
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.setLineDash([]);
+      if (r.label) {
+        ctx.fillStyle = r.color || COL.ink;
+        ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(r.label, m.l + pw - 6, py - 3);
+      }
+    });
+
+    o.series.forEach(s => {
+      const pts = s.pts.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+      if (!pts.length) return;
+      const mode = s.mode || "line";
+      if (mode === "line" || mode === "both") {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width || 2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+        ctx.stroke();
+      }
+      if (mode === "dot" || mode === "both") {
+        ctx.fillStyle = s.color;
+        const r = s.radius || 3.5;
+        pts.forEach(p => { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), r, 0, Math.PI * 2); ctx.fill(); });
+      }
+    });
+
+    if (o.marker && Number.isFinite(o.marker.x) && Number.isFinite(o.marker.y)) {
+      const mx = X(o.marker.x), my = Y(o.marker.y);
+      ctx.strokeStyle = "rgba(20,20,19,0.25)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mx, m.t); ctx.lineTo(mx, m.t + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = o.marker.color || COL.ink;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    drawAxisLabel(ctx, o.xLabel, m.l + pw / 2, cssH - 12, false);
+    drawAxisLabel(ctx, o.yLabel, 16, m.t + ph / 2, true);
+
+    return { X, Y, x0, x1, y0, y1, m, pw, ph, xAt: px => x0 + (px - m.l) / pw * (x1 - x0) };
+  }
+
+  // タップ・クリックした位置の x（グラフの値）を返す
+  function xFromEvent(canvas, geom, e) {
+    if (!geom) return null;
+    const rect = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    return geom.xAt(p.clientX - rect.left);
+  }
+
+  function nearest(pts, x) {
+    let best = null, bd = Infinity;
+    pts.forEach(p => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+
+  // ---------- 保存 ----------
+
+  function stamp() {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  // ---------- .xlsx（XML を zip にまとめたもの） ----------
+
+  let crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = Array.from({ length: 256 }, (_, n) => {
+        for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+        return n >>> 0;
+      });
+    }
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+
+  // 圧縮なし（store）の zip
+  function zipBlob(files, type) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    const d = new Date();
+    const dosDate = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    const dosTime = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+    let offset = 0;
+    files.forEach(([name, text]) => {
+      const nb = enc.encode(name), body = enc.encode(text), crc = crc32(body);
+      const header = isCentral => {
+        const v = new DataView(new ArrayBuffer(isCentral ? 46 : 30));
+        let p = 0;
+        const u16 = x => { v.setUint16(p, x, true); p += 2; };
+        const u32 = x => { v.setUint32(p, x, true); p += 4; };
+        u32(isCentral ? 0x02014b50 : 0x04034b50);
+        if (isCentral) u16(20);
+        u16(20); u16(0x800); u16(0); u16(dosTime); u16(dosDate);
+        u32(crc); u32(body.length); u32(body.length); u16(nb.length); u16(0);
+        if (isCentral) { u16(0); u16(0); u16(0); u32(0); u32(offset); }
+        return new Uint8Array(v.buffer);
+      };
+      central.push(header(true), nb);
+      parts.push(header(false), nb, body);
+      offset += 30 + nb.length + body.length;
+    });
+    const centralLen = central.reduce((s, x) => s + x.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralLen, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type });
+  }
+
+  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const colName = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+  const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+  const NS_C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+  // Numbers は軸の見出しの書体を 1 文字目にそろえてしまう（単位まで斜体になる）ので，
+  // Numbers 用では記号を数学用イタリックの文字（𝑡 など）にして，見出し全体は立体で書く
+  const mathItalic = s => [...s].map(c =>
+    c === "h" ? "ℎ"
+      : /[a-z]/.test(c) ? String.fromCodePoint(0x1D44E + c.charCodeAt(0) - 97)
+      : /[A-Z]/.test(c) ? String.fromCodePoint(0x1D434 + c.charCodeAt(0) - 65)
+      : c).join("");
+
+  function relsXml(list) {
+    return XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${NS_R}/${type}" Target="${target}"/>`).join("") +
+      "</Relationships>";
+  }
+
+  // 軸の見出し：Excel 用は記号（ラテン文字だけ）を斜体の Times New Roman，単位は立体
+  function axisTitleXml(label, rotate, forNumbers) {
+    const run = (text, italic, extra) =>
+      `<a:r><a:rPr lang="ja-JP" sz="1200" b="0" i="${italic ? 1 : 0}"${extra || ""}><a:latin typeface="Times New Roman"/></a:rPr><a:t>${xmlEsc(text)}</a:t></a:r>`;
+    const unit = label.unit ? `[${label.unit}]` : "";
+    let body;
+    if (forNumbers) {
+      body = run((label.sym ? mathItalic(label.sym) + (label.sub ? mathItalic(label.sub) : "") + (unit ? " " : "") : "") + unit + (label.text || ""), false);
+    } else {
+      body = (label.sym || "").split(/([A-Za-z]+)/).filter(Boolean).map(s => run(s, /[A-Za-z]/.test(s))).join("") +
+        (label.sub ? run(label.sub, true, ' baseline="-25000"') : "") +
+        (unit ? run((label.sym ? " " : "") + unit, false) : "") +
+        (label.text ? run(label.text, false) : "");
+    }
+    return `<c:title><c:tx><c:rich><a:bodyPr${rotate ? ' rot="-5400000" vert="horz"' : ""}/><a:p>${body}</a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  }
+
+  function numRefXml(ref, vals) {
+    return `<c:numRef><c:f>${ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vals.length}"/>` +
+      vals.map((v, i) => (typeof v === "number" && Number.isFinite(v)) ? `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>` : "").join("") +
+      "</c:numCache></c:numRef>";
+  }
+
+  // chart = { title, x: { col, sym, sub, unit }, y: { sym, sub, unit }, series: [{ name, col, color }], line }
+  function chartXml(chart, sheetName, rows, forNumbers) {
+    const n = rows.length;
+    const ref = c => `'${sheetName}'!$${colName(c)}$2:$${colName(c)}$${n + 1}`;
+    const colVals = c => rows.map(r => r[c]);
+    const xs = colVals(chart.x.col);
+    const sers = chart.series.map((s, i) => {
+      const color = s.color.replace("#", "").toUpperCase();
+      const line = chart.line
+        ? `<a:ln w="15875"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln>`
+        : `<a:ln w="12700"><a:noFill/></a:ln>`;
+      const marker = chart.line && chart.noMarker
+        ? '<c:marker><c:symbol val="none"/></c:marker>'
+        : `<c:marker><c:symbol val="circle"/><c:size val="4"/><c:spPr><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`;
+      return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xmlEsc(s.name)}</c:v></c:tx><c:spPr>${line}</c:spPr>${marker}` +
+        `<c:xVal>${numRefXml(ref(chart.x.col), xs)}</c:xVal><c:yVal>${numRefXml(ref(s.col), colVals(s.col))}</c:yVal><c:smooth val="0"/></c:ser>`;
+    }).join("");
+    const axis = (id, cross, pos, label, rotate) =>
+      `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>` +
+      `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E8E6DC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>` +
+      axisTitleXml(label, rotate, forNumbers) +
+      `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>` +
+      `<c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`;
+    const legend = chart.series.length > 1 ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : "";
+    return XML_HEAD + `<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:roundedCorners val="0"/><c:chart>` +
+      `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" sz="1400" b="1"/><a:t>${xmlEsc(chart.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` +
+      `<c:plotArea><c:layout/><c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${sers}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>` +
+      axis(1, 2, "b", chart.x, false) + axis(2, 1, "l", chart.y, true) +
+      `</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+  }
+
+  // header: 見出し，rows: 数値（空欄は null，文字列も可）の2次元配列，charts: chartXml の引数
+  function buildXlsx(header, rows, charts, forNumbers) {
+    const sheetName = "データ";
+    const strings = [], strIdx = new Map();
+    const sst = s => { if (!strIdx.has(s)) { strIdx.set(s, strings.length); strings.push(s); } return strIdx.get(s); };
+    const cell = (v, r, c) => {
+      const ref = colName(c) + (r + 1);
+      if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
+      if (typeof v === "string" && v !== "") return `<c r="${ref}" t="s"><v>${sst(v)}</v></c>`;
+      return "";
+    };
+    const sheetRows = [header, ...rows].map((row, r) =>
+      `<row r="${r + 1}">` + row.map((v, c) => cell(v, r, c)).join("") + "</row>").join("");
+
+    const W = 9, H = 20;
+    const anchors = charts.map((_, k) => {
+      const c0 = header.length + 1, r0 = 1 + k * (H + 1);
+      return `<xdr:twoCellAnchor><xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+        `<xdr:to><xdr:col>${c0 + W}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0 + H}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+        `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k + 2}" name="グラフ ${k + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+        `<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="rId${k + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+    }).join("");
+
+    const OX = "application/vnd.openxmlformats-officedocument.";
+    const files = [
+      ["[Content_Types].xml", XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        `<Override PartName="/xl/workbook.xml" ContentType="${OX}spreadsheetml.sheet.main+xml"/>` +
+        `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${OX}spreadsheetml.worksheet+xml"/>` +
+        `<Override PartName="/xl/styles.xml" ContentType="${OX}spreadsheetml.styles+xml"/>` +
+        `<Override PartName="/xl/sharedStrings.xml" ContentType="${OX}spreadsheetml.sharedStrings+xml"/>` +
+        (charts.length ? `<Override PartName="/xl/drawings/drawing1.xml" ContentType="${OX}drawing+xml"/>` : "") +
+        charts.map((_, k) => `<Override PartName="/xl/charts/chart${k + 1}.xml" ContentType="${OX}drawingml.chart+xml"/>`).join("") +
+        "</Types>"],
+      ["_rels/.rels", relsXml([["rId1", "officeDocument", "xl/workbook.xml"]])],
+      ["xl/workbook.xml", XML_HEAD + `<workbook xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", relsXml([["rId1", "worksheet", "worksheets/sheet1.xml"], ["rId2", "styles", "styles.xml"], ["rId3", "sharedStrings", "sharedStrings.xml"]])],
+      ["xl/styles.xml", XML_HEAD + `<styleSheet xmlns="${NS_MAIN}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>` +
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>'],
+      ["xl/worksheets/sheet1.xml", XML_HEAD + `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><cols><col min="1" max="${header.length}" width="15" customWidth="1"/></cols>` +
+        `<sheetData>${sheetRows}</sheetData>${charts.length ? '<drawing r:id="rId1"/>' : ""}</worksheet>`],
+      // 共有文字列は表を組み立てたあとで（ここで文字列が出そろう）
+      ["xl/sharedStrings.xml", XML_HEAD + `<sst xmlns="${NS_MAIN}" count="${strings.length}" uniqueCount="${strings.length}">` +
+        strings.map(s => `<si><t>${xmlEsc(s)}</t></si>`).join("") + "</sst>"],
+    ];
+    if (charts.length) {
+      files.push(["xl/worksheets/_rels/sheet1.xml.rels", relsXml([["rId1", "drawing", "../drawings/drawing1.xml"]])]);
+      files.push(["xl/drawings/drawing1.xml", XML_HEAD + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS_A}" xmlns:r="${NS_R}">${anchors}</xdr:wsDr>`]);
+      files.push(["xl/drawings/_rels/drawing1.xml.rels", relsXml(charts.map((_, k) => [`rId${k + 1}`, "chart", `../charts/chart${k + 1}.xml`]))]);
+      charts.forEach((ch, k) => files.push([`xl/charts/chart${k + 1}.xml`, chartXml(ch, sheetName, rows, forNumbers)]));
+    }
+    return zipBlob(files, OX + "spreadsheetml.sheet");
+  }
+
+  // ---------- 保存ボタン ----------
+  // getData() は { base, header, rows, charts, series, meta } を返す（データが無ければ null）
+  //   series: JSON 用 [{ name, sym, sub, unit, t, y, dt }]（lab の datafit・repeat でも読める形式 lab-data）
+  function wireExport(root, getData, source) {
+    const msg = root.querySelector(".export-msg");
+    const say = (text, kind) => { msg.textContent = text; msg.className = "export-msg" + (kind ? " " + kind : ""); };
+    const where = "iPad では「ファイル」App の「ダウンロード」に入ります。";
+    root.querySelectorAll("[data-export]").forEach(btn => btn.addEventListener("click", async () => {
+      const d = getData();
+      if (!d || !d.rows.length) { say("保存するデータがありません。先に測定してください。", "err"); return; }
+      const kind = btn.dataset.export;
+      try {
+        if (kind === "xlsx" || kind === "numbers") {
+          const fn = `${d.base}_${stamp()}${kind === "numbers" ? "_Numbers" : ""}.xlsx`;
+          saveBlob(buildXlsx(d.header, d.rows, d.charts, kind === "numbers"), fn);
+          say(`${fn} を保存しました（表とグラフ入り）。${where}`, "ok");
+        } else if (kind === "json") {
+          const doc = { format: "lab-data", version: 1, source, date: new Date().toISOString(), ...(d.meta ? { meta: d.meta } : {}), series: d.series };
+          const fn = `${d.base}_${stamp()}.json`;
+          saveBlob(new Blob([JSON.stringify(doc)], { type: "application/json" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "tsv") {
+          const text = (d.tsv || [d.header, ...d.rows].map(r => r.map(v => v === null || v === undefined ? "" : v).join("\t")).join("\n")) + "\n";
+          const ok = await copyText(text);
+          say(ok ? "表をコピーしました。スプレッドシートのセルに貼り付けてください。" : "コピーできませんでした。", ok ? "ok" : "err");
+        }
+      } catch (e) {
+        console.error(e);
+        say("保存できませんでした。", "err");
+      }
+    }));
+  }
+
+  return { drawPlot, xFromEvent, nearest, wireExport, buildXlsx, stamp, copyText, extent };
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+
+  // ---------- 設定（初期化より前にすべて定義しておく） ----------
+  const PROC_W = 320;            // 解析用に縮小する映像の幅 [px]
+  const PIX_THR = 22;            // 背景との明るさの差がこれをこえた画素を「変化した」とする
+  const BG_TIME = 0.4;           // 背景を覚える時間 [s]
+  const BG_RATE = 0.02;          // 何も通っていないときに背景を今の映像へ寄せる割合（1 コマあたり）
+  const SIG_WINDOW = 6;          // 反応グラフに出す時間 [s]
+  const DEAD_PEND = 0.25;        // 不感時間の下限 [s]（通過が続くと 1 往復の 20 % に自動で延ばす）
+  const GATE_COLOR = "#ef8443";
+  const DEFAULT_GATE = { x: 0.475, y: 0.5, w: 0.05, h: 0.32 };
+  const COND_KEYS = ["len", "mass", "amp"];
+  const COND_NAME = { len: "ふりこの長さ", mass: "おもりの重さ", amp: "ふれはば" };
+  const COND_UNIT = { len: "cm", mass: "g", amp: "°" };
+  const COND_INPUT = { len: "cLen", mass: "cMass", amp: "cAmp" };
+  const COND_COLOR = { len: "#ef8443", mass: "#4f8fd1", amp: "#5fa548" };
+  const SAME_LIMIT = 0.03;       // 「ほとんどかわらない」とする差（3 %）。往復の回数が少ないときは測定のずれの目安まで広げる
+  const FAST_MSG = "おもりが 速くて，カメラが 見のがしやすいよ。ゲートの わくを 横に 少し 広げるか，ふれはばを 小さく してみよう。";
+  const FAST_MSG_T = "おもりが速く，通過が 1 コマにしか写っていません。ゲートを横に広げるか，明るい所で 60 fps にしてください。";
+  const LS_KEY = "cameragate_es202612";
+  const TIME_LABEL = {
+    capture: "撮影したコマの時刻（captureTime）",
+    media: "コマの時刻（mediaTime）",
+    now: "画面の更新時刻（performance.now）",
+    timer: "再生位置の時刻（currentTime，予備の方式）",
+    file: "動画のコマの時刻（mediaTime）",
+  };
+
+  const video = $("video"), overlay = $("overlay"), stage = $("stage");
+  const sigCanvas = $("sigChart"), camStatus = $("camStatus"), teacher = $("teacher");
+
+  const state = {
+    source: "camera", fps: 30, facing: "environment",
+    stream: null, running: false, fileReady: false, fileUrl: null,
+    rvfc: null, raf: null, lastFrameWall: 0, timerMode: false, ctOffset: null, lastCt: null, lastProcT: -Infinity,
+    timeMode: null, lastRaw: null, stuck: 0, t0: null, tNow: 0, frameTimes: [], usingTimer: false, measuredFps: null,
+    gate: { ...DEFAULT_GATE }, gs: null,
+    proc: null, pctx: null,
+    rec: null, lastResult: null,
+    exps: [], expSeq: 0, cond: { len: "", mass: "", amp: "" },
+    audio: null, wakeLock: null,
+    sigDirty: false, sigGeom: null, sigDrag: null, sigTap: null, sigYMax: 20,
+    drag: null, lampKey: "",
+  };
+
+  const fmt = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : "—");
+  const num = v => { const s = String(v ?? "").trim().replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); return s !== "" && Number.isFinite(Number(s)) ? Number(s) : null; };
+  const escHtml = s => String(s ?? "").replace(/[&"<>]/g, c => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]);
+
+  // ---------- ゲートの解析の状態 ----------
+  function newGateState() {
+    return {
+      bgFrames: [], bgT0: null, bg: null,
+      det: GateCore.createDetector({ deadTime: DEAD_PEND, adaptInside: true }),
+      hist: [], events: [], frames: [], flashUntil: 0, editing: false, size: 0,
+    };
+  }
+  function resetGate() { state.gs = newGateState(); }
+  // 通過が 1 コマにしか写っていない（速すぎ・ゲートが細すぎ）→ 見のがしやすい
+  const tooFast = () => { const f = state.gs && state.gs.frames; return !!f && f.length >= 4 && GateCore.median(f) <= 1; };
+
+  // ---------- 表示のこまごま ----------
+  function setStatus(el, text, kind) { el.textContent = text; el.className = "pill" + (kind ? " " + kind : ""); }
+  function save() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ gate: state.gate, exps: state.exps, expSeq: state.expSeq, cond: state.cond })); } catch (e) { /* 保存できなくても動く */ }
+  }
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+      if (!d) return;
+      if (d.gate && ["x", "y", "w", "h"].every(k => Number.isFinite(d.gate[k]))) state.gate = d.gate;
+      if (Array.isArray(d.exps)) state.exps = d.exps;
+      if (Number.isFinite(d.expSeq)) state.expSeq = d.expSeq;
+      if (d.cond) COND_KEYS.forEach(k => { if (typeof d.cond[k] === "string") state.cond[k] = d.cond[k]; });
+    } catch (e) { /* 読めなければ初期値 */ }
+  }
+
+  // ---------- 音・画面スリープ ----------
+  function ensureAudio() {
+    try {
+      if (!state.audio) state.audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (state.audio.state === "suspended") state.audio.resume();
+    } catch (e) { state.audio = null; }
+  }
+  function beep(freq) {
+    const a = state.audio;
+    if (!a || !$("beepChk").checked) return;
+    try {
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      o.connect(g).connect(a.destination);
+      o.start(t); o.stop(t + 0.1);
+    } catch (e) { /* 音が出なくても測定は続ける */ }
+  }
+  async function keepAwake() {
+    try {
+      if ("wakeLock" in navigator && !state.wakeLock) {
+        state.wakeLock = await navigator.wakeLock.request("screen");
+        state.wakeLock.addEventListener("release", () => { state.wakeLock = null; });
+      }
+    } catch (e) { /* 使えない端末では何もしない */ }
+  }
+
+  // ---------- 映像の大きさ ----------
+  function fitStage() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return;
+    const ar = vw / vh;
+    stage.style.aspectRatio = `${vw} / ${vh}`;
+    stage.style.width = `min(100%, ${(62 * ar).toFixed(2)}vh)`;
+    $("placeholder").classList.add("hidden");
+    drawOverlay();
+  }
+  function ensureProc() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const w = PROC_W, h = Math.max(2, Math.round(PROC_W * vh / vw));
+    if (!state.proc || state.proc.width !== w || state.proc.height !== h) {
+      state.proc = document.createElement("canvas");
+      state.proc.width = w; state.proc.height = h;
+      state.pctx = state.proc.getContext("2d", { willReadFrequently: true });
+      resetGate();
+    }
+  }
+  function gateRectPx(g) {
+    const W = state.proc.width, H = state.proc.height;
+    const x = Math.max(0, Math.min(W - 2, Math.round(g.x * W)));
+    const y = Math.max(0, Math.min(H - 2, Math.round(g.y * H)));
+    const w = Math.max(2, Math.min(W - x, Math.round(g.w * W)));
+    const h = Math.max(2, Math.min(H - y, Math.round(g.h * H)));
+    return { x, y, w, h };
+  }
+
+  // ---------- 1 コマごとの処理 ----------
+  // 測定の途中で映像が止まる・時刻の目盛りが変わるときは，そこまでの結果で止める
+  function abortRecording(why) {
+    if (!(state.rec && state.rec.active)) return;
+    flushDetector();
+    finishPend(false, why);
+  }
+  function resetTimeline() {
+    state.t0 = null; state.lastRaw = null; state.stuck = 0; state.frameTimes = [];
+    state.ctOffset = null; state.lastCt = null; state.lastProcT = -Infinity;
+    resetGate();
+  }
+  function frameTime(now, meta) {
+    if (!meta) { state.timeMode = "now"; return now / 1000; }
+    if (state.source === "file") { state.timeMode = "file"; return meta.mediaTime; }
+    if (!state.timeMode || state.timeMode === "file") {
+      state.timeMode = Number.isFinite(meta.captureTime) && meta.captureTime > 0 ? "capture" : Number.isFinite(meta.mediaTime) ? "media" : "now";
+    }
+    const raw = state.timeMode === "capture" ? meta.captureTime / 1000 : state.timeMode === "media" ? meta.mediaTime : now / 1000;
+    if (state.lastRaw !== null && !(raw > state.lastRaw)) {
+      // 時刻が進まない・戻る → 次の取り方に切り替える
+      state.stuck++;
+      if (raw < state.lastRaw || state.stuck >= 3) {
+        state.timeMode = state.timeMode === "capture" ? "media" : "now";
+        state.stuck = 0;
+        abortRecording("カメラの ようすが かわったので 止めたよ");
+        resetTimeline();
+      }
+      return null;
+    }
+    state.stuck = 0;
+    state.lastRaw = raw;
+    return raw;
+  }
+  function scheduleFrame() {
+    if (!state.running) return;
+    if (video.requestVideoFrameCallback) state.rvfc = video.requestVideoFrameCallback(onFrame);
+    else state.raf = requestAnimationFrame(now => onFrame(now, null));
+  }
+  function onFrame(now, meta) {
+    if (!state.running) return;
+    state.lastFrameWall = performance.now();
+    state.timerMode = false;
+    try {
+      const t = frameTime(now, meta);
+      if (t !== null) state.ctOffset = t - video.currentTime;
+      if (t !== null && video.videoWidth) processFrame(t);
+    } catch (e) { console.error(e); }
+    scheduleFrame();
+  }
+  // 予備：コマの通知が止まったとき（画面の外へスクロールした等）は，再生位置 currentTime でタイマー解析を続ける
+  function watchdog() {
+    if (!state.running || state.timerMode || video.paused || video.readyState < 2) return;
+    if (performance.now() - state.lastFrameWall > 400) { state.timerMode = true; timerTick(); }
+  }
+  function timerTick() {
+    if (!state.running || !state.timerMode || video.paused) { state.timerMode = false; return; }
+    try {
+      const ct = video.currentTime;
+      if (ct !== state.lastCt && video.videoWidth) {
+        state.lastCt = ct;
+        if (state.ctOffset === null) state.ctOffset = 0;
+        processFrame(ct + state.ctOffset, true);
+      }
+    } catch (e) { console.error(e); }
+    setTimeout(timerTick, 12);
+  }
+  function processFrame(tAbs, byTimer) {
+    if (tAbs <= state.lastProcT) return;
+    state.lastProcT = tAbs;
+    state.usingTimer = !!byTimer;
+    if (state.t0 === null) state.t0 = tAbs;
+    const t = tAbs - state.t0;
+    state.tNow = t;
+    if (!byTimer) {
+      state.frameTimes.push(t);
+      if (state.frameTimes.length > 90) state.frameTimes.shift();
+    }
+    ensureProc();
+    state.pctx.drawImage(video, 0, 0, state.proc.width, state.proc.height);
+    const gs = state.gs;
+    if (!gs.editing) {
+      const r = gateRectPx(state.gate);
+      const n = r.w * r.h;
+      const luma = GateCore.toLuma(state.pctx.getImageData(r.x, r.y, r.w, r.h).data, n);
+      if (!gs.bg || gs.size !== n) {
+        if (gs.size !== n) { gs.bgFrames = []; gs.bgT0 = null; gs.bg = null; gs.size = n; }
+        if (gs.bgT0 === null) gs.bgT0 = t;
+        gs.bgFrames.push(luma);
+        if (t - gs.bgT0 >= BG_TIME && gs.bgFrames.length >= 3) { gs.bg = GateCore.medianBackground(gs.bgFrames); gs.bgFrames = []; }
+      } else {
+        const s = GateCore.changeRatio(luma, gs.bg, PIX_THR);
+        gs.hist.push({ t, s });
+        while (gs.hist.length && gs.hist[0].t < t - SIG_WINDOW - 1) gs.hist.shift();
+        const evs = gs.det.push(t, s);
+        if (gs.det.consumeRelearn()) { gs.bg = null; gs.bgFrames = []; gs.bgT0 = null; }
+        else if (gs.det.idle()) GateCore.blendBackground(gs.bg, luma, BG_RATE);
+        evs.forEach(onPassage);
+      }
+    }
+    updateFps();
+    drawOverlay();
+    updateLamp();
+    requestSigDraw();
+  }
+  function flushDetector() { if (state.gs) state.gs.det.flush().forEach(onPassage); }
+
+  // ---------- 通過 ----------
+  function onPassage(e) {
+    const gs = state.gs;
+    gs.events.push(e.t);
+    if (gs.events.length > 60) gs.events.shift();
+    gs.frames.push(e.frames || 0);
+    if (gs.frames.length > 8) gs.frames.shift();
+    gs.flashUntil = performance.now() + 250;
+    gs.det.setDeadTime(GateCore.adaptiveDeadTime(gs.events, DEAD_PEND));
+    const rec = state.rec;
+    if (rec && rec.active && e.t >= rec.startT) {
+      rec.times.push(e.t);
+      if (rec.times.length === 1) setStatus($("pStatus"), "数えているよ。ふりこに さわらないでね", "live");
+      beep(rec.times.length % 2 === 1 ? 1320 : 880);
+      renderPend();
+      if (rec.times.length >= 2 * rec.nCycles + 1) finishPend(true);
+    } else beep(660);
+    updateLamp();
+  }
+
+  // ---------- ゲートのようす（ランプ） ----------
+  function updateLamp() {
+    const gs = state.gs;
+    let key;
+    if (!canMeasure()) key = "off";
+    else if (!gs || !gs.bg || !gs.det.ready) key = "learn";
+    else if (gs.flashUntil > performance.now() || gs.det.inside) key = "pass";
+    else key = "ready";
+    if (key === state.lampKey) return;
+    state.lampKey = key;
+    $("lamp").className = "lamp " + key;
+    $("lampText").textContent = {
+      off: "カメラを つけると，ここに ゲートの ようすが 出るよ",
+      learn: "じゅんび中… ゲートの 中に 手や おもりを 入れないでね",
+      ready: "じゅんび OK！ おもりが ゲートを 通ると，ここが 光るよ",
+      pass: "通った！",
+    }[key];
+  }
+
+  // ---------- コマの数（先生へ） ----------
+  function updateFps() {
+    $("sTime").textContent = (state.usingTimer ? TIME_LABEL.timer : TIME_LABEL[state.timeMode]) || "—";
+    let f = GateCore.estimateFps(state.frameTimes);
+    // 画面の更新に合わせて解析しているとき（コマの通知がない端末）は，カメラの設定値を出す
+    const track = state.stream && state.stream.getVideoTracks()[0];
+    const setFps = track && track.getSettings ? track.getSettings().frameRate : null;
+    if ((state.timeMode === "now" || state.usingTimer || !f) && setFps) f = setFps;
+    if (!f) return;
+    $("sFps").innerHTML = `${f.toFixed(1)}<small>fps</small>`;
+    $("sFrame").innerHTML = `${(1 / f).toFixed(3)}<small>s</small>`;
+    state.measuredFps = f;
+    const n = nCyclesValue();
+    $("resNote").textContent = `1 コマは ${(1 / f).toFixed(3)} s。通過の時刻は前後のコマから補間して求めますが，1 回ごとのずれの目安は 1 コマ程度です。${n} 往復をまとめて測ると，1 往復あたりのずれは約 ${(1 / f / n).toFixed(4)} s まで小さくなります。`;
+  }
+
+  // ---------- ゲートの描画と操作 ----------
+  function overlaySize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = overlay.clientWidth || 1, h = overlay.clientHeight || 1;
+    if (overlay.width !== Math.round(w * dpr) || overlay.height !== Math.round(h * dpr)) {
+      overlay.width = Math.round(w * dpr); overlay.height = Math.round(h * dpr);
+    }
+    return { w, h, dpr };
+  }
+  function hexA(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+  }
+  function drawOverlay() {
+    const { w, h, dpr } = overlaySize();
+    const ctx = overlay.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!video.videoWidth) return;
+    const g = state.gate, gs = state.gs, col = GATE_COLOR;
+    const x = g.x * w, y = g.y * h, gw = g.w * w, gh = g.h * h;
+    const flash = gs && gs.flashUntil > performance.now();
+    const inside = gs && gs.det.inside;
+    ctx.fillStyle = flash ? hexA(col, 0.6) : inside ? hexA(col, 0.4) : hexA(col, 0.15);
+    ctx.fillRect(x, y, gw, gh);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = col;
+    ctx.strokeRect(x, y, gw, gh);
+    ctx.fillStyle = "#fff";
+    ctx.lineWidth = 2.5;
+    [[x, y], [x + gw, y], [x, y + gh], [x + gw, y + gh]].forEach(([cx, cy]) => {
+      ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    const font = getComputedStyle(document.body).fontFamily;
+    const label = "ゲート";
+    ctx.font = `700 15px ${font}`;
+    const tw = ctx.measureText(label).width;
+    const ly = y > 30 ? y - 10 : y + gh + 24;
+    ctx.fillStyle = col;
+    roundRect(ctx, x + gw / 2 - tw / 2 - 9, ly - 17, tw + 18, 24, 12); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x + gw / 2, ly);
+    if (gs && !gs.bg && state.running && !gs.editing) {
+      ctx.font = `700 13px ${font}`;
+      const msg = "じゅんび中";
+      const mw = ctx.measureText(msg).width;
+      const my = Math.min(h - 8, y + gh + (ly > y ? 26 : 50));
+      ctx.fillStyle = "rgba(46,42,36,0.7)";
+      roundRect(ctx, x + gw / 2 - mw / 2 - 8, my - 15, mw + 16, 21, 10); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(msg, x + gw / 2, my);
+    }
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function ptOf(e) {
+    const r = overlay.getBoundingClientRect();
+    return { px: e.clientX - r.left, py: e.clientY - r.top, w: r.width, h: r.height };
+  }
+  function hitGate(p) {
+    const g = state.gate;
+    const x0 = g.x * p.w, y0 = g.y * p.h, x1 = x0 + g.w * p.w, y1 = y0 + g.h * p.h;
+    const corners = [[x0, y0, "nw"], [x1, y0, "ne"], [x0, y1, "sw"], [x1, y1, "se"]];
+    const rad = Math.max(12, Math.min(22, 0.4 * Math.min(x1 - x0, y1 - y0)));
+    for (const [cx, cy, c] of corners) if (Math.hypot(p.px - cx, p.py - cy) < rad) return { kind: "resize", corner: c };
+    if (p.px > x0 - 12 && p.px < x1 + 12 && p.py > y0 - 8 && p.py < y1 + 8) return { kind: "move" };
+    return null;
+  }
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const recording = () => !!(state.rec && state.rec.active);
+  function onOverlayDown(e) {
+    if (!video.videoWidth || state.drag) return;   // 2 本目の指は無視する
+    if (recording()) {
+      setStatus(camStatus, "はかっている 間は，ゲートを 動かせないよ。「やめる」を おしてからに してね", "live");
+      return;
+    }
+    const p = ptOf(e);
+    const hit = hitGate(p);
+    state.drag = { pointerId: e.pointerId, kind: hit ? hit.kind : "draw", corner: hit && hit.corner, start: p, orig: { ...state.gate }, moved: false };
+    state.gs.editing = true;
+    overlay.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function onOverlayMove(e) {
+    const d = state.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const p = ptOf(e);
+    const dx = (p.px - d.start.px) / p.w, dy = (p.py - d.start.py) / p.h;
+    if (Math.abs(p.px - d.start.px) + Math.abs(p.py - d.start.py) > 6) d.moved = true;
+    const g = state.gate, o = d.orig;
+    const minW = 6 / p.w, minH = 6 / p.h;
+    if (d.kind === "move") {
+      g.x = Math.max(0, Math.min(1 - o.w, o.x + dx));
+      g.y = Math.max(0, Math.min(1 - o.h, o.y + dy));
+    } else if (d.kind === "resize") {
+      let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
+      if (d.corner.includes("w")) x0 = clamp01(x0 + dx); else x1 = clamp01(x1 + dx);
+      if (d.corner.includes("n")) y0 = clamp01(y0 + dy); else y1 = clamp01(y1 + dy);
+      g.x = Math.min(x0, x1); g.y = Math.min(y0, y1);
+      g.w = Math.max(minW, Math.abs(x1 - x0)); g.h = Math.max(minH, Math.abs(y1 - y0));
+    } else if (d.moved) {
+      const ax = d.start.px / p.w, ay = d.start.py / p.h, bx = clamp01(p.px / p.w), by = clamp01(p.py / p.h);
+      g.x = Math.min(ax, bx); g.y = Math.min(ay, by);
+      g.w = Math.max(minW, Math.abs(bx - ax)); g.h = Math.max(minH, Math.abs(by - ay));
+    }
+    drawOverlay();
+  }
+  function onOverlayUp(e) {
+    const d = state.drag;
+    if (!d || (e && e.pointerId !== d.pointerId)) return;
+    state.drag = null;
+    const g = state.gate;
+    if (d.kind === "draw" && !d.moved) {
+      // 軽くタップ → その場所に縦長のゲート
+      const w = d.orig.w || 0.05, h = d.orig.h || 0.3;
+      g.w = w; g.h = h;
+      g.x = Math.max(0, Math.min(1 - w, d.start.px / d.start.w - w / 2));
+      g.y = Math.max(0, Math.min(1 - h, d.start.py / d.start.h - h / 2));
+    }
+    if (g.w * d.start.w < 6 || g.h * d.start.h < 6) Object.assign(g, d.orig);
+    resetGate();
+    save();
+    drawOverlay();
+    updateLamp();
+  }
+
+  // ---------- 反応グラフ（先生へ：しきい値を直接ドラッグ） ----------
+  function requestSigDraw() {
+    if (state.sigDirty || !teacher.open) return;
+    state.sigDirty = true;
+    requestAnimationFrame(() => { state.sigDirty = false; drawSig(); });
+  }
+  function drawSig() {
+    const gs = state.gs;
+    const t1 = Math.max(SIG_WINDOW, state.tNow), t0 = t1 - SIG_WINDOW;
+    let maxS = 0;
+    const pts = gs ? gs.hist.filter(p => p.t >= t0).map(p => ({ x: p.t, y: p.s })) : [];
+    pts.forEach(p => { maxS = Math.max(maxS, p.y); });
+    const ready = !!(gs && gs.det.ready && gs.bg);
+    const refLines = [];
+    if (ready) {
+      const th = gs.det.threshold();
+      maxS = Math.max(maxS, th);
+      refLines.push({ y: th, color: GATE_COLOR, dash: [7, 5], label: `しきい値 ${th.toFixed(0)} %${gs.det.isManual() ? "（手動）" : "（自動）"}` });
+    }
+    if (!state.sigDrag) state.sigYMax = Math.min(100, Math.max(20, Math.ceil(maxS * 1.15 / 10) * 10));
+    state.sigGeom = Lab.drawPlot(sigCanvas, {
+      series: [{ pts, color: GATE_COLOR, mode: "line", width: 2 }], refLines,
+      xRange: [t0, t1], yRange: [0, state.sigYMax],
+      xLabel: { sym: "t", unit: "s" },
+      yLabel: { text: "ゲートの中の変化 [%]" },
+    });
+    const g = state.sigGeom, ctx = sigCanvas.getContext("2d");
+    ctx.save();
+    ctx.beginPath(); ctx.rect(g.m.l, g.m.t, g.pw, g.ph); ctx.clip();
+    if (gs) {
+      ctx.strokeStyle = hexA(GATE_COLOR, 0.7);
+      ctx.lineWidth = 2;
+      gs.events.filter(t => t >= t0).forEach(t => {
+        const x = g.X(t);
+        ctx.beginPath(); ctx.moveTo(x, g.m.t); ctx.lineTo(x, g.m.t + 14); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, g.m.t + 18, 3.5, 0, Math.PI * 2); ctx.fillStyle = GATE_COLOR; ctx.fill();
+      });
+    }
+    ctx.restore();
+    if (!state.running && !state.fileReady) return;
+    const info = $("sigInfo");
+    if (!ready) info.textContent = "背景を覚えています…ゲートの中に何も入らないようにしてください。";
+    else if (!state.sigDrag) info.textContent = tooFast() ? FAST_MSG_T : "山が点線（しきい値）をこえると「通過」です。上の丸印が数えた通過です。" + (gs.det.isManual() ? "いまのしきい値は手で決めたものです。" : "");
+  }
+  function sigValueAt(e) {
+    const g = state.sigGeom;
+    if (!g) return null;
+    const r = sigCanvas.getBoundingClientRect();
+    const py = e.clientY - r.top;
+    return { v: g.y0 + (g.m.t + g.ph - py) / g.ph * (g.y1 - g.y0), py };
+  }
+  function onSigDown(e) {
+    const p = sigValueAt(e);
+    if (!p || !state.gs || !state.gs.det.ready) return;
+    const bd = Math.abs(state.sigGeom.Y(state.gs.det.threshold()) - p.py);
+    if (bd <= 28) {
+      state.sigDrag = true;
+      sigCanvas.setPointerCapture(e.pointerId);
+      setThr(p.v);
+      e.preventDefault();
+    } else {
+      // 点線から離れた所：スクロールしようとした指でしきい値が変わらないよう，動かさずに離したときだけ動かす
+      state.sigTap = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    }
+  }
+  function setThr(v) {
+    const val = Math.max(1, Math.min(state.sigYMax - 1, v));
+    state.gs.det.setManual(val);
+    $("sigInfo").textContent = `しきい値を ${val.toFixed(0)} % にしました（手動）。`;
+    requestSigDraw();
+  }
+  function onSigMove(e) {
+    if (!state.sigDrag) return;
+    const p = sigValueAt(e);
+    if (p) setThr(p.v);
+  }
+  function onSigUp(e) {
+    const tap = state.sigTap;
+    state.sigTap = null;
+    if (tap && e && e.type === "pointerup" && e.pointerId === tap.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
+      const p = sigValueAt(e);
+      if (p && state.gs && state.gs.det.ready) setThr(p.v);
+    }
+    state.sigDrag = null;
+  }
+
+  // ---------- はかる ----------
+  function nCyclesValue() { return Math.max(1, Math.min(50, Math.round(Number($("nCycles").value) || 10))); }
+  function startPend() {
+    ensureAudio();
+    const nCycles = nCyclesValue();
+    state.rec = { startT: state.tNow, times: [], nCycles, active: true };
+    syncRecordingClass();
+    state.lastResult = null;
+    $("addExp").disabled = true;
+    $("pStart").disabled = true; $("pStop").disabled = false;
+    $("pStart").textContent = "はかる";
+    setStatus($("pStatus"), "つぎに おもりが ゲートを 通ったときから 数えるよ", "live");
+    if (state.source === "file") restartFile();
+    else state.gs.det.setDeadTime(GateCore.adaptiveDeadTime(state.gs.events, DEAD_PEND));
+    renderPend();
+  }
+  function finishPend(completed, why) {
+    const rec = state.rec;
+    if (!rec) return;
+    rec.active = false;
+    syncRecordingClass();
+    const a = GateCore.analyzePendulum(rec.times, rec.nCycles);
+    if (a.n >= 1) {
+      state.lastResult = Object.assign(a, { nCycles: rec.nCycles, t0: rec.times[0] });
+      $("addExp").disabled = false;
+    }
+    $("pStart").disabled = !canMeasure(); $("pStop").disabled = true;
+    $("pStart").textContent = "もう一度 はかる";
+    if (completed) setStatus($("pStatus"), `${rec.nCycles}往復 はかれたよ！ 下の「結果」を 見よう`, "done");
+    else setStatus($("pStatus"), `${why || "やめたよ"}（${a.n}往復まで）`, a.n ? "done" : "");
+    if (state.source === "file" && completed) video.pause();
+    renderPend();
+    if (completed) { try { $("step4").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* なし */ } }
+  }
+  function renderPend() {
+    const rec = state.rec;
+    const times = rec ? rec.times : [];
+    const nC = rec ? rec.nCycles : nCyclesValue();
+    const a = GateCore.analyzePendulum(times, nC);
+    const t0 = times.length ? times[0] : 0;
+    document.querySelectorAll(".nC").forEach(el => { el.textContent = String(nC); });
+    $("pCount").textContent = String(a.n);
+    $("pDots").innerHTML = nC <= 20 ? Array.from({ length: nC }, (_, i) => `<i${i < a.n ? ' class="on"' : ""}></i>`).join("") : "";
+    $("pCountSub").textContent = `ゲートを 通った回数：${times.length}回`;
+    const nShow = a.n && a.n < nC ? a.n : nC;
+    $("pTotalLabel").textContent = `${nShow}往復の時間`;
+    $("pTotal").innerHTML = `${fmt(a.total, 2)}<small>秒</small>`;
+    $("pMean").innerHTML = `${fmt(a.meanT, 2)}<small>秒</small>`;
+    $("pFormula").textContent = a.n
+      ? `${fmt(a.total, 2)}秒 ÷ ${a.n} ＝ ${fmt(a.meanT, 2)}秒`
+      : `${nC}往復の時間を ${nC}で わると，1往復の時間が 出るよ`;
+    $("pRange").textContent = a.n >= 2 ? `${(a.maxT - a.minT).toFixed(3)} s` : "—";
+    // 見のがし・数えすぎの注意
+    const warn = $("pWarn");
+    const fast = times.length >= 4 && tooFast();
+    if (a.warnings.length || fast) {
+      warn.textContent = (a.warnings.length ? "数えまちがえた 所が あるかも しれないよ（あいだが 長すぎる回や 短すぎる回が あったよ）。ゲートの 場所を 見なおして，もう一度 はかろう。" : "") +
+        (fast ? FAST_MSG : "");
+      warn.classList.remove("hidden");
+    } else warn.classList.add("hidden");
+    // 先生へ：往復ごとの表とグラフ
+    const flagged = new Set(a.warnings.map(w => Math.floor(w.index / 2)));
+    const head = `<thead><tr><th>往復</th><th>始まりの時刻 [s]</th><th>1 往復の時間 <span class="q">T</span> [s]</th></tr></thead>`;
+    let body = a.periods.map((p, i) => `<tr${flagged.has(i) ? ' class="flag"' : ""}><td class="txt">${p.k}往復目</td><td>${(p.tStart - t0).toFixed(3)}</td><td>${p.T.toFixed(3)}</td></tr>`).join("");
+    if (a.n) body += `<tr><td class="txt"><b>平均</b></td><td></td><td><b>${a.meanT.toFixed(3)}</b></td></tr>`;
+    if (!a.n) body = `<tr><td class="txt" colspan="3" style="color:var(--muted)">まだ記録がありません</td></tr>`;
+    $("pTable").innerHTML = head + `<tbody>${body}</tbody>`;
+    if (teacher.open) {
+      const pts = a.periods.map(p => ({ x: p.k, y: p.T }));
+      let yr;
+      if (pts.length) {
+        const m = a.meanT, spread = Math.max(0.05 * m, (a.maxT - a.minT) * 0.8, 0.05);
+        yr = [Math.max(0, m - spread), m + spread];
+      }
+      Lab.drawPlot($("pChart"), {
+        series: [{ pts, color: GATE_COLOR, mode: "both", width: 1.5, radius: 4.5 }],
+        xRange: [0, Math.max(nC, 2) + 1], yRange: yr || [0, 2],
+        xLabel: { text: "往復の回数（回目）" }, yLabel: { sym: "T", unit: "s" },
+        refLines: a.n ? [{ y: a.meanT, color: "#2e2a24", dash: [4, 4], label: `平均 ${a.meanT.toFixed(3)} s` }] : [],
+      });
+    }
+    $("pResNote").textContent = a.n
+      ? `通過の時刻を 1 コマ単位で補間しているので，1 往復ずつの時間には ±1 コマ（約 ${fmt(1 / (state.measuredFps || 30), 3)} s）ほどのばらつきが出ます。${a.n} 往復の時間から求めた平均は，そのばらつきが ${a.n} 分の 1 になります。`
+      : "";
+  }
+
+  // ---------- 条件 ----------
+  function syncChips() {
+    document.querySelectorAll(".chips").forEach(box => {
+      const v = num($(box.dataset.for).value);
+      box.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", v !== null && Number(c.dataset.v) === v));
+    });
+  }
+  function onCondInput() {
+    COND_KEYS.forEach(k => { state.cond[k] = $(COND_INPUT[k]).value.trim(); });
+    syncChips();
+    save();
+  }
+  function onChip(e) {
+    const c = e.target.closest(".chip");
+    if (!c) return;
+    const input = $(c.closest(".chips").dataset.for);
+    input.value = c.dataset.v;
+    onCondInput();
+  }
+
+  // ---------- 実験の表 ----------
+  function addExp() {
+    const r = state.lastResult;
+    if (!r || !r.n) return;
+    if (r.warnings && r.warnings.length && !confirm("数えまちがえた かもしれない 結果だよ。それでも 表に 入れる？")) return;
+    onCondInput();
+    state.expSeq += 1;
+    state.exps.push({
+      id: state.expSeq,
+      cond: { ...state.cond },
+      n: r.n, total: r.total, T: r.meanT, fps: state.measuredFps || 30,
+      periods: r.periods.map(p => p.T),
+    });
+    $("addExp").disabled = true;
+    save();
+    renderExps();
+    setStatus($("expStatus"), `表に 入れたよ（ぜんぶで ${state.exps.length}回分）`, "done");
+  }
+  function renderExps() {
+    const exps = state.exps;
+    setStatus($("expStatus"), exps.length ? `表には ${exps.length}回分 あるよ` : "表は まだ からっぽだよ", exps.length ? "done" : "");
+    const html = exps.map((e, i) => `<div class="exp"><div class="exp-top"><span class="exp-no">${i + 1}回目</span>` +
+      `<span class="exp-t">1往復 <b>${e.T.toFixed(2)}</b>秒<span>（${e.n}往復 ${e.total.toFixed(2)}秒）</span></span>` +
+      `<button class="del" type="button" data-del="${i}" aria-label="${i + 1}回目を消す">×</button></div><div class="exp-conds">` +
+      COND_KEYS.map(k => `<label style="--c:${COND_COLOR[k]}">${COND_NAME[k].replace("ふりこの", "").replace("おもりの", "")}<span class="in"><input type="text" inputmode="decimal" data-i="${i}" data-k="${k}" value="${escHtml(e.cond[k])}" aria-label="${i + 1}回目の${COND_NAME[k]}">${COND_UNIT[k]}</span></label>`).join("") +
+      `</div></div>`).join("");
+    $("expTable").innerHTML = exps.length ? html : `<div class="exp-empty">はかり終わったら「この結果を 表に 入れる」を おしてね。ここに ならぶよ。</div>`;
+    renderCompare();
+  }
+  function onExpInput(e) {
+    const el = e.target;
+    if (!el.dataset || el.dataset.k === undefined) return;
+    const ex = state.exps[Number(el.dataset.i)];
+    if (!ex) return;
+    ex.cond[el.dataset.k] = el.value;
+    save();
+    renderCompare();
+  }
+  function onExpClick(e) {
+    const b = e.target.closest("[data-del]");
+    if (!b) return;
+    const i = Number(b.dataset.del), ex = state.exps[i];
+    if (!ex || !confirm(`${i + 1}回目を 表から 消すよ。いい？`)) return;
+    state.exps.splice(i, 1);
+    save();
+    renderExps();
+  }
+  // 表の入力欄：Enter で下の行，矢印の上下で移動
+  function onExpKey(e) {
+    const el = e.target;
+    if (el.tagName !== "INPUT" || el.dataset.k === undefined) return;
+    let di = 0;
+    if (e.key === "Enter" || e.key === "ArrowDown") di = e.shiftKey && e.key === "Enter" ? -1 : 1;
+    else if (e.key === "ArrowUp") di = -1;
+    if (!di) return;
+    const next = $("expTable").querySelector(`input[data-i="${Number(el.dataset.i) + di}"][data-k="${el.dataset.k}"]`);
+    if (next) { e.preventDefault(); next.focus(); next.select(); }
+  }
+
+  // ---------- くらべる ----------
+  // 条件 k だけがちがう実験の集まり（ほかの 2 つの条件が同じ・k の値が 2 種類以上）を条件ごとに 1 つ選ぶ
+  function families() {
+    const { groups } = GateCore.compareConditions(state.exps, COND_KEYS);
+    const out = [];
+    COND_KEYS.forEach(k => {
+      const others = COND_KEYS.filter(x => x !== k);
+      const fam = new Map();
+      groups.forEach(g => {
+        if (g.cond[k] === "") return;
+        const sig = others.map(o => g.cond[o]).join("\u0001");
+        if (!fam.has(sig)) fam.set(sig, []);
+        fam.get(sig).push(g);
+      });
+      let best = null;
+      fam.forEach(list => {
+        if (list.length < 2) return;
+        const size = list.reduce((s, g) => s + g.Ts.length, 0);
+        if (!best || list.length > best.list.length || (list.length === best.list.length && size > best.size)) best = { list, size };
+      });
+      if (best) {
+        const list = best.list.slice().sort((a, b) => {
+          const x = num(a.cond[k]), y = num(b.cond[k]);
+          return x !== null && y !== null ? x - y : String(a.cond[k]).localeCompare(String(b.cond[k]));
+        });
+        out.push({ key: k, list, others: others.map(o => ({ k: o, v: list[0].cond[o] })) });
+      }
+    });
+    return out;
+  }
+  // 「ほとんどかわらない」とする差：3 % か，測定のずれの目安（1 コマ × 2 ÷ 往復の時間の合計）の大きい方
+  const limitOf = g => Math.max(...g.members.map(e => 2 / (e.fps || 30) / (e.total || (e.T * (e.n || 1)))));
+  function judge(f) {
+    const lo = f.list[0], hi = f.list[f.list.length - 1];
+    let changed = false;
+    for (let i = 0; i < f.list.length; i++) for (let j = i + 1; j < f.list.length; j++) {
+      const a = f.list[i], b = f.list[j];
+      const rel = Math.abs(b.T - a.T) / ((a.T + b.T) / 2);
+      if (rel >= Math.max(SAME_LIMIT, limitOf(a), limitOf(b))) changed = true;
+    }
+    return { changed, longer: hi.T > lo.T };
+  }
+  function sentence(k, j) {
+    const name = COND_NAME[k];
+    if (k === "len") {
+      if (!j.changed) return { text: `${name}を かえても，1往復する時間は ほとんど かわらなかったよ。`, hint: "長さの ちがいを もっと 大きく して，もう一度 たしかめてみよう。" };
+      return j.longer
+        ? { text: `${name}を かえると，1往復する時間が かわったね。長く すると，1往復する時間も 長く なったよ。`, hint: "" }
+        : { text: `${name}を かえると，1往復する時間が かわったね。`, hint: "長く したのに 時間が 短く なったよ。長さの はかり方を たしかめて，もう一度 はかってみよう。" };
+    }
+    if (!j.changed) return { text: `${name}を かえても，1往復する時間は ほとんど かわらなかったね。`, hint: "" };
+    const hint = k === "mass"
+      ? "おもりを つけかえたとき，ふりこの長さ（糸を つるした所から おもりの まん中まで）が かわって いないかな？ 長さを そろえて，もう一度 はかって たしかめよう。"
+      : "ふれはばを 大きく しすぎると，ちがいが 出やすいよ。30°くらいまでに して，もう一度 はかって たしかめよう。";
+    return { text: `${name}を かえたら，1往復する時間に 少し ちがいが 出たよ。`, hint };
+  }
+  function renderCompare() {
+    const box = $("compare");
+    const fams = families();
+    const missing = state.exps.some(e => COND_KEYS.some(k => String(e.cond[k] ?? "").trim() === ""));
+    let html = "";
+    fams.forEach((f, i) => {
+      const s = sentence(f.key, judge(f));
+      const same = f.others.map(o => `${COND_NAME[o.k]} ${escHtml(o.v || "？")}${o.v ? COND_UNIT[o.k] : ""}`).join("，");
+      html += `<div class="cmp" style="--c:${COND_COLOR[f.key]}"><h3>${COND_NAME[f.key]}を かえた とき</h3>` +
+        `<p class="same">（同じに した 条件：${same}）</p>` +
+        `<canvas id="bar${i}" aria-label="${COND_NAME[f.key]}と 1往復の時間の ぼうグラフ"></canvas>` +
+        `<div class="say-box">${escHtml(s.text)}${s.hint ? `<span class="hint">${escHtml(s.hint)}</span>` : ""}</div></div>`;
+    });
+    if (!fams.length) {
+      html = `<div class="cmp-empty">${state.exps.length === 0
+        ? "はかった 結果を 表に 入れると，ここで くらべられるよ。"
+        : "くらべるには，条件を 1つだけ かえて，もう一度 はかろう。ほかの 条件は 同じに してね。"}` +
+        (missing ? "<br>条件が 書いていない 回が あるよ。表の 中で 書きたせるよ。" : "") + "</div>";
+    } else if (fams.some(f => f.list.some(g => g.Ts.length < 2))) {
+      html += `<p class="again">1回だけだと まちがえる ことも あるよ。同じ 条件で 2回，3回と はかると，平均で くらべられるよ。</p>`;
+    }
+    box.innerHTML = html;
+    fams.forEach((f, i) => drawBars($(`bar${i}`), f));
+  }
+  // 棒グラフ：横に条件の値，縦に 1 往復の時間（0 から）
+  function drawBars(canvas, f) {
+    const dpr = window.devicePixelRatio || 1;
+    const W = canvas.clientWidth || 320, H = canvas.clientHeight || 230;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const font = getComputedStyle(document.body).fontFamily;
+    const m = { l: 50, r: 12, t: 30, b: 54 };
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const maxT = Math.max(...f.list.map(g => g.T));
+    const step = maxT > 3 ? 1 : 0.5;
+    const yMax = Math.max(step, Math.ceil(maxT * 1.12 / step) * step);
+    const Y = v => m.t + ph - v / yMax * ph;
+    ctx.font = `13px ${font}`;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let v = 0; v <= yMax + 1e-9; v += step) {
+      ctx.strokeStyle = v === 0 ? "#b9aa8c" : "#efe6d4"; ctx.lineWidth = v === 0 ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(m.l, Y(v)); ctx.lineTo(W - m.r, Y(v)); ctx.stroke();
+      ctx.fillStyle = "#776f62"; ctx.fillText(v.toFixed(1), m.l - 6, Y(v));
+    }
+    ctx.save(); ctx.translate(14, m.t + ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center"; ctx.fillStyle = "#4a443b"; ctx.font = `700 13px ${font}`;
+    ctx.fillText("1往復の時間（秒）", 0, 0); ctx.restore();
+    const n = f.list.length, slot = pw / n, bw = Math.min(70, slot * 0.6);
+    const col = COND_COLOR[f.key], unit = COND_UNIT[f.key];
+    f.list.forEach((g, i) => {
+      const cx = m.l + slot * (i + 0.5), top = Y(g.T);
+      ctx.fillStyle = col;
+      const r = Math.min(10, bw / 3, (m.t + ph - top) / 2);
+      ctx.beginPath();
+      ctx.moveTo(cx - bw / 2, m.t + ph); ctx.lineTo(cx - bw / 2, top + r);
+      ctx.arcTo(cx - bw / 2, top, cx, top, r); ctx.arcTo(cx + bw / 2, top, cx + bw / 2, top + r, r);
+      ctx.lineTo(cx + bw / 2, m.t + ph); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#2e2a24"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.font = `800 15px ${font}`;
+      ctx.fillText(`${g.T.toFixed(2)}秒`, cx, top - 4);
+      ctx.textBaseline = "top";
+      ctx.font = `700 14px ${font}`;
+      ctx.fillText(`${g.cond[f.key]}${unit}`, cx, m.t + ph + 6);
+      if (g.Ts.length > 1) { ctx.font = `12px ${font}`; ctx.fillStyle = "#776f62"; ctx.fillText(`${g.Ts.length}回の平均`, cx, m.t + ph + 26); }
+    });
+  }
+
+  // ---------- カメラ・動画ファイル ----------
+  function canMeasure() { return state.running || state.fileReady; }
+  function syncRecordingClass() { document.body.classList.toggle("recording", recording()); }
+  function updateMeasureButtons() {
+    const ok = canMeasure();
+    if (!recording()) $("pStart").disabled = !ok;
+    if (!recording() && !state.lastResult) setStatus($("pStatus"), ok ? "じゅんび できたよ" : "カメラを つけてね", ok ? "" : "");
+    updateLamp();
+  }
+  function stopLoop() {
+    state.running = false;
+    if (state.rvfc !== null && video.cancelVideoFrameCallback) { try { video.cancelVideoFrameCallback(state.rvfc); } catch (e) { /* なし */ } }
+    if (state.raf !== null) cancelAnimationFrame(state.raf);
+    state.rvfc = null; state.raf = null;
+  }
+  function stopSource(why) {
+    abortRecording(why || "カメラが 止まったので 止めたよ");
+    stopLoop();
+    if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+    video.pause();
+    $("flipBtn").disabled = true;
+    $("camBtn").textContent = "カメラを つける";
+  }
+  function startLoop() {
+    stopLoop();
+    state.running = true;
+    scheduleFrame();
+  }
+  async function startCamera() {
+    ensureAudio();
+    if (state.stream) { stopSource(); setStatus(camStatus, "カメラを 止めたよ"); updateMeasureButtons(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus(camStatus, "このままでは カメラが 使えないよ。先生に 見てもらってね", "err");
+      return;
+    }
+    setStatus(camStatus, "カメラを 使っても いいか，きかれたら「許可」を おしてね", "live");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: state.facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: state.fps } },
+      });
+      if (state.fileUrl) { URL.revokeObjectURL(state.fileUrl); state.fileUrl = null; }
+      video.removeAttribute("src");
+      state.fileReady = false;
+      state.stream = stream;
+      stream.getVideoTracks().forEach(tr => tr.addEventListener("ended", () => {
+        if (state.stream !== stream) return;
+        stopSource("カメラが 切れたので 止めたよ");
+        setStatus(camStatus, "カメラが 切れたよ。「カメラを つける」を もう一度 おしてね", "err");
+        updateMeasureButtons();
+      }));
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await new Promise(res => { if (video.readyState >= 1) res(); else video.addEventListener("loadedmetadata", res, { once: true }); });
+      await video.play();
+      fitStage();
+      state.timeMode = null;
+      resetTimeline();
+      startLoop();
+      keepAwake();
+      setStatus(camStatus, "カメラが ついたよ。つぎは ②ゲートを 置こう", "done");
+      $("camBtn").textContent = "カメラを 止める";
+      $("flipBtn").disabled = false;
+      updateMeasureButtons();
+    } catch (e) {
+      console.error(e);
+      const denied = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+      setStatus(camStatus, denied
+        ? "カメラを 使う 許可が 出なかったよ。先生に 見てもらってね"
+        : "カメラが つかなかったよ。ほかの アプリを とじて，もう一度 おしてね", "err");
+    }
+  }
+  function loadFile(f) {
+    if (!f) return;
+    stopSource("動画を 読みかえたので 止めたよ");
+    if (state.fileUrl) URL.revokeObjectURL(state.fileUrl);
+    state.fileUrl = URL.createObjectURL(f);
+    video.srcObject = null;
+    video.muted = true;
+    video.playsInline = true;
+    video.src = state.fileUrl;
+    state.fileReady = false;
+    setStatus(camStatus, "動画を 読んでいるよ…", "live");
+    video.addEventListener("loadeddata", () => {
+      fitStage();
+      try { video.currentTime = 0.001; } catch (e) { /* なし */ }
+      state.fileReady = true;
+      $("playBtn").disabled = false;
+      setStatus(camStatus, "動画の じゅんび できたよ。ゲートを 置いて「はかる」を おすと，始めから 数えるよ", "done");
+      updateMeasureButtons();
+    }, { once: true });
+  }
+  async function restartFile() {
+    stopLoop();
+    video.pause();
+    video.playbackRate = Number($("rateSel").value) || 1;
+    try { video.currentTime = 0; } catch (e) { /* なし */ }
+    state.timeMode = "file";
+    resetTimeline();
+    if (state.rec) state.rec.startT = -Infinity;
+    try { await video.play(); } catch (e) { console.error(e); }
+    startLoop();
+  }
+  async function togglePlay() {
+    if (!state.fileReady) return;
+    if (!video.paused && state.running) { video.pause(); stopLoop(); $("playBtn").textContent = "再生して反応を見る"; return; }
+    video.playbackRate = Number($("rateSel").value) || 1;
+    if (video.ended) { try { video.currentTime = 0; } catch (e) { /* なし */ } resetTimeline(); }
+    else if (state.t0 === null) resetTimeline();
+    try { await video.play(); } catch (e) { console.error(e); }
+    startLoop();
+    $("playBtn").textContent = "一時停止";
+  }
+  function onVideoEnded() {
+    if (state.source !== "file") return;
+    flushDetector();
+    stopLoop();
+    $("playBtn").textContent = "再生して反応を見る";
+    if (recording()) finishPend(false, "動画が 終わったよ");
+    setStatus(camStatus, "動画の 最後まで 見たよ", "done");
+  }
+  function setSource(src) {
+    state.source = src;
+    document.body.classList.toggle("src-camera", src === "camera");
+    document.body.classList.toggle("src-file", src === "file");
+    if (src === "file") {
+      stopSource();
+      setStatus(camStatus, "先生が 動画を えらぶのを 待っているよ");
+    } else {
+      abortRecording("切りかえたので 止めたよ");
+      stopLoop();
+      video.pause();
+      state.fileReady = false;
+      setStatus(camStatus, "カメラは まだ ついていないよ");
+    }
+    updateMeasureButtons();
+  }
+  function renderAll() {
+    drawOverlay();
+    if (teacher.open) drawSig();
+    renderPend();
+    renderExps();
+  }
+
+  // ---------- 保存（先生へ） ----------
+  function exportData() {
+    const r = state.lastResult || (state.rec ? GateCore.analyzePendulum(state.rec.times, state.rec.nCycles) : null);
+    const periods = r ? r.periods : [];
+    const t0 = r && periods.length ? periods[0].tStart : 0;
+    const exps = state.exps;
+    if (!periods.length && !exps.length) return null;
+    const header = ["往復の回数", "始まりの時刻 t [s]", "1往復の時間 T [s]", "", "実験", "振り子の長さ [cm]", "おもりの重さ [g]", "振れ幅 [°]", "往復の回数", "往復の時間の合計 [s]", "1往復の時間 T [s]"];
+    const n = Math.max(periods.length, exps.length);
+    const val = v => (num(v) !== null ? num(v) : (v ? String(v) : null));
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const p = periods[i], e = exps[i];
+      rows.push([
+        p ? p.k : null, p ? +(p.tStart - t0).toFixed(4) : null, p ? +p.T.toFixed(4) : null, null,
+        e ? `${i + 1}回目` : null, e ? val(e.cond.len) : null, e ? val(e.cond.mass) : null, e ? val(e.cond.amp) : null,
+        e ? e.n : null, e ? +e.total.toFixed(4) : null, e ? +e.T.toFixed(4) : null,
+      ]);
+    }
+    const charts = [];
+    if (periods.length) charts.push({ title: "往復ごとの1往復の時間", x: { col: 0, text: "往復の回数（回目）" }, y: { sym: "T", unit: "s" }, series: [{ name: "1往復の時間", col: 2, color: GATE_COLOR }], line: false });
+    const lenPts = exps.filter(e => num(e.cond.len) !== null);
+    if (lenPts.length >= 2) charts.push({ title: "振り子の長さと1往復の時間", x: { col: 5, text: "振り子の長さ [cm]" }, y: { sym: "T", unit: "s" }, series: [{ name: "1往復の時間", col: 10, color: "#4f8fd1" }], line: false });
+    const series = [];
+    if (periods.length) series.push({ name: "1往復の時間", sym: "T", sub: "", unit: "s", dt: null, t: periods.map(p => p.k), y: periods.map(p => p.T) });
+    if (lenPts.length) series.push({ name: "振り子の長さと1往復の時間", sym: "T", sub: "", unit: "s", dt: null, t: lenPts.map(e => num(e.cond.len)), y: lenPts.map(e => e.T) });
+    return {
+      base: "ふりこタイマー_小学生", header, rows, charts, series,
+      meta: { mode: "pendulum", level: "es", nCycles: r ? r.nCycles || null : null, meanT: r ? r.meanT : null, total: r ? r.total : null, fps: state.measuredFps || null, experiments: exps },
+    };
+  }
+
+  // ---------- 初期化 ----------
+  function radios(name, fn) {
+    document.querySelectorAll(`input[name="${name}"]`).forEach(r => r.addEventListener("change", () => { if (r.checked) fn(r.value); }));
+  }
+  function init() {
+    load();
+    resetGate();
+    COND_KEYS.forEach(k => { $(COND_INPUT[k]).value = state.cond[k]; });
+    syncChips();
+
+    radios("source", setSource);
+    radios("fps", v => { state.fps = Number(v); if (state.stream) { stopSource(); startCamera(); } });
+    $("camBtn").addEventListener("click", startCamera);
+    $("flipBtn").addEventListener("click", () => {
+      state.facing = state.facing === "environment" ? "user" : "environment";
+      stopSource();
+      startCamera();
+    });
+    $("fileInput").addEventListener("change", e => loadFile(e.target.files[0]));
+    const drop = $("drop");
+    drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+    $("playBtn").addEventListener("click", togglePlay);
+    $("rateSel").addEventListener("change", () => { video.playbackRate = Number($("rateSel").value) || 1; });
+    video.addEventListener("ended", onVideoEnded);
+    video.addEventListener("resize", fitStage);
+
+    overlay.addEventListener("pointerdown", onOverlayDown);
+    overlay.addEventListener("pointermove", onOverlayMove);
+    overlay.addEventListener("pointerup", onOverlayUp);
+    overlay.addEventListener("pointercancel", onOverlayUp);
+    sigCanvas.addEventListener("pointerdown", onSigDown);
+    sigCanvas.addEventListener("pointermove", onSigMove);
+    sigCanvas.addEventListener("pointerup", onSigUp);
+    sigCanvas.addEventListener("pointercancel", onSigUp);
+    $("autoThrBtn").addEventListener("click", () => {
+      if (state.gs) state.gs.det.setManual(null);
+      $("sigInfo").textContent = "しきい値を自動にもどしました。";
+      requestSigDraw();
+    });
+    $("beepChk").addEventListener("change", ensureAudio);
+    teacher.addEventListener("toggle", () => { if (teacher.open) renderAll(); });
+
+    COND_KEYS.forEach(k => $(COND_INPUT[k]).addEventListener("input", onCondInput));
+    document.querySelectorAll(".chips").forEach(b => b.addEventListener("click", onChip));
+    $("pStart").addEventListener("click", startPend);
+    $("pStop").addEventListener("click", () => { flushDetector(); finishPend(false); });
+    $("nCycles").addEventListener("change", () => { if (!recording()) renderPend(); updateFps(); });
+    $("addExp").addEventListener("click", addExp);
+    $("clearExps").addEventListener("click", () => {
+      if (!state.exps.length || !confirm("実験の表をすべて消しますか？")) return;
+      state.exps = []; state.expSeq = 0; save(); renderExps();
+    });
+    const expTable = $("expTable");
+    expTable.addEventListener("input", onExpInput);
+    expTable.addEventListener("click", onExpClick);
+    expTable.addEventListener("keydown", onExpKey);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        abortRecording("ほかの 画面に したので 止めたよ");
+        if (state.source === "file" && !video.paused) { video.pause(); stopLoop(); $("playBtn").textContent = "再生して反応を見る"; }
+        return;
+      }
+      if (!state.stream) return;
+      const tr = state.stream.getVideoTracks()[0];
+      if (!tr || tr.readyState === "ended") { stopSource(); startCamera(); return; }
+      keepAwake();
+      resetTimeline();   // 止まっていた間に背景が変わっているかもしれないので覚え直す
+      if (video.paused) video.play().catch(e => console.error(e));
+      if (!state.running) startLoop();
+    });
+    window.addEventListener("pagehide", () => { if (state.stream) state.stream.getTracks().forEach(t => t.stop()); });
+    window.addEventListener("resize", renderAll);
+    setInterval(watchdog, 200);
+
+    Lab.wireExport($("exportCard"), exportData, "cameragate_es202612");
+    renderAll();
+    if (!window.isSecureContext) setStatus(camStatus, "このページの ひらき方では カメラが 使えないよ。先生に 見てもらってね", "err");
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
