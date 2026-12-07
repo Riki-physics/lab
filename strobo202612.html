@@ -7,6 +7,9 @@
   MP4 の書き出しに mp4-muxer（jsDelivr）を読み込む。動画は送らない。読み込めないときはブラウザの録画（MediaRecorder）で書き出す。
   202612 追記：ページの中でその場で撮影できるようにした（getUserMedia ＋ MediaRecorder。Safari は MP4，Chrome は WebM）。
   カメラが使えないときは，これまでの「カメラアプリで撮る」（input capture）に切り替える。
+  202612 追記：対象の物体をタップ（または四角で囲む）して，その物体だけを追跡する。重ね写しは既定で「対象だけ」（中央値の背景＋対象の切り抜き）。
+  追跡した位置から，ものさしの縮尺で x–t の表（表計算ソフト風），x–t・v–t グラフ，v–t の傾き（最小二乗）で加速度 a を出す。
+  使う範囲は，コマ送りして「✓ ここから」「✓ ここまで」で決める。追跡エンジンとタイムラインは3版共通の同じコード。
 -->
 <html lang="ja">
 <head>
@@ -104,6 +107,63 @@
   .tip figcaption b { display: block; color: var(--ink); }
   .hidden { display: none !important; }
   .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
+  .stepper { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .stepper .info { font-size: 0.92rem; color: var(--ink-2); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .stepper .btn { min-width: 44px; }
+  .pic { display: block; width: 100%; height: auto; margin: 0 auto; background: #1d1d1b; border-radius: 10px; }
+  #mCanvas { cursor: crosshair; touch-action: none; }
+  .field input[type="text"] { font: inherit; padding: 9px 12px; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; }
+  .chart { width: 100%; height: 260px; display: block; }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--surface); }
+  /* 表計算ソフト風の表 */
+  .sheet-wrap { overflow: auto; max-height: 420px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; }
+  table.sheet { border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; min-width: 100%; }
+  table.sheet th, table.sheet td { border: 1px solid #d6d3c7; padding: 0; height: 32px; text-align: right; white-space: nowrap; }
+  table.sheet thead th { background: #efeee8; color: var(--ink-2); font-weight: 600; text-align: center; position: sticky; top: 0; z-index: 1; font-size: 0.86rem; padding: 4px 8px; }
+  table.sheet .rn { background: #efeee8; color: var(--muted); text-align: center; width: 2.6em; font-weight: 500; font-size: 0.82rem; }
+  table.sheet td input { font: inherit; width: 100%; min-width: 6em; height: 32px; border: 0; padding: 0 8px; text-align: right; background: transparent; color: var(--ink); font-variant-numeric: tabular-nums; }
+  table.sheet td input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+  table.sheet td.ro { padding: 0 8px; color: var(--ink-2); background: #faf9f5; }
+  /* ==== 共通CSS（3版共通）ここから ==== */
+  /* ---------- コマ送りタイムライン（3版共通） ---------- */
+  .tl { position: relative; margin-top: 12px; --tl-go: #2f8a4c; --tl-end: #c8423a; --tl-tap: 44px; --tl-lane: 62px; --tl-h: 48px; }
+  .tl.tl-kid { --tl-tap: 60px; --tl-lane: 80px; --tl-h: 58px; }
+  .tl[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
+  .tl .hidden { display: none !important; }
+  .tl-nav { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .tl-b { appearance: none; min-width: var(--tl-tap); min-height: var(--tl-tap); padding: 0 12px; font: inherit; font-weight: 700; border-radius: 10px; border: 1px solid var(--line-strong, #d6d3c7); background: var(--surface, #fff); color: var(--ink, #141413); cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .tl-b:active { transform: translateY(1px); }
+  .tl-kid .tl-b { min-width: 64px; border-radius: 18px; border-width: 3px; font-size: 1.15rem; }
+  .tl-now { min-width: 10.5em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.92rem; }
+  .tl-kid .tl-now { min-width: 5em; font-size: 1.2rem; }
+  .tl-in { position: relative; margin: 10px 24px 0; }
+  .tl-lane { position: relative; height: var(--tl-lane); z-index: 2; pointer-events: none; }
+  .tl-strip { position: relative; height: var(--tl-h); border-radius: 8px; overflow: hidden; background: #1d1d1b; touch-action: none; cursor: ew-resize; }
+  .tl-th { display: block; width: 100%; height: 100%; }
+  .tl-dim { position: absolute; top: 0; bottom: 0; background: rgba(0, 0, 0, 0.66); pointer-events: none; }
+  .tl-head { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); pointer-events: none; }
+  .tl-flag { --fc: var(--tl-go); position: absolute; bottom: 4px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px; min-width: var(--tl-tap); min-height: var(--tl-tap); border: 2px solid var(--fc); border-radius: 8px; background: #fff; color: var(--fc); font: inherit; font-size: 0.74rem; font-weight: 800; line-height: 1.15; cursor: pointer; touch-action: none; pointer-events: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tl-flag.tl-f1 { --fc: var(--tl-end); }
+  .tl-flag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 3px; margin-left: -1.5px; height: calc(var(--tl-h) + 6px); background: var(--fc); }
+  .tl-flag canvas { display: block; width: 48px; height: 27px; border-radius: 3px; background: #333; }
+  .tl-kid .tl-flag { font-size: 0.9rem; border-width: 3px; border-radius: 12px; }
+  .tl-kid .tl-flag canvas { width: 64px; height: 36px; }
+  .tl-checks { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .tl-ck { --fc: var(--tl-go); appearance: none; flex: 1 1 9em; min-height: 52px; padding: 6px 14px; font: inherit; font-size: 1.05rem; font-weight: 800; border-radius: 12px; border: 2px solid var(--fc); color: var(--fc); background: var(--surface, #fff); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .tl-ck.tl-c1 { --fc: var(--tl-end); }
+  .tl-ck.on { background: var(--fc); color: #fff; }
+  .tl-ck:active { transform: translateY(1px); }
+  .tl-kid .tl-ck { min-height: 76px; font-size: 1.45rem; border-radius: 22px; border-width: 3px; }
+  .tl-foot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; }
+  .tl-info { flex: 1 1 16em; margin: 0; font-size: 0.9rem; color: var(--ink-2, #3d3d3a); font-variant-numeric: tabular-nums; line-height: 1.6; }
+  .tl-kid .tl-info { font-size: 1.05rem; font-weight: 700; }
+  .tl-aux { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; left: -10px; top: 0; }
+  .tl-b:focus-visible, .tl-ck:focus-visible, .tl-flag:focus-visible { outline: 3px solid #f2c94c; outline-offset: 2px; }
+  .tl-ready { box-shadow: 0 0 0 4px rgba(47, 138, 76, 0.35); animation: tlpulse 1.5s ease-in-out infinite; }
+  @keyframes tlpulse { 50% { box-shadow: 0 0 0 9px rgba(47, 138, 76, 0.12); } }
+  /* 対象をえらぶ画面（3版共通） */
+  .trk-pick { display: block; width: 100%; height: auto; margin: 0 auto; background: #1d1d1b; border-radius: 10px; touch-action: none; cursor: crosshair; }
+  /* ==== 共通CSS ここまで ==== */
 </style>
 </head>
 <body>
@@ -150,6 +210,8 @@
     </div>
     <div id="srcBox" class="hidden" style="margin-top:14px">
       <video id="video" class="media" controls playsinline muted preload="auto"></video>
+      <p class="note" style="margin-top:10px">使う範囲を決めます：◀ ▶ で1コマずつ（◀◀ ▶▶ は約 0.5 秒ずつ，押し続けると連続）送り，動き始めのコマで「✓ ここから」，動き終わりのコマで「✓ ここまで」を押します。帯を指でなぞっても動かせます。</p>
+      <div id="tl"></div>
       <div class="grid-4" style="margin-top:12px">
         <div class="stat"><div class="stat-label">動画のコマ数</div><div class="stat-value" id="sFps">—<small>fps</small></div></div>
         <div class="stat"><div class="stat-label">1コマの時間</div><div class="stat-value" id="sFrame">—<small>s</small></div></div>
@@ -239,12 +301,12 @@
       <div class="field">
         <label for="t0In">開始 [s]</label>
         <input type="number" id="t0In" min="0" step="any" value="0" disabled>
-        <button class="btn small" id="t0Now" disabled style="margin-top:4px">再生位置を開始にする</button>
+        <span class="sub">①の「✓ ここから」で決まります。</span>
       </div>
       <div class="field">
         <label for="t1In">終了 [s]</label>
         <input type="number" id="t1In" min="0" step="any" disabled>
-        <button class="btn small" id="t1Now" disabled style="margin-top:4px">再生位置を終了にする</button>
+        <span class="sub">①の「✓ ここまで」で決まります。</span>
       </div>
     </div>
 
@@ -280,11 +342,42 @@
       <label class="check"><input type="checkbox" id="labelIn" checked> 動画の隅に Δ<span class="q">t</span> と <span class="q">t</span> を書き込む</label>
       <label class="check"><input type="checkbox" id="holdIn" checked> 最後のコマを1秒止める</label>
     </div>
-    <p class="note">重ね写しは，最初のコマを背景として，その後のコマで背景と色が違う部分（動いた物体）だけを重ねていきます。背景が少し動いて汚れるときは感度の数を大きく，物体が薄いときは小さくしてください。三脚などでカメラを固定して撮ると，きれいに重なります。</p>
+    <p class="note">重ね写しは，③で追った対象だけを，背景（使う範囲のコマの中央値）の上に重ねます（既定）。③で「動いたもの全部を重ねる」にすると，最初のコマを背景として，その後のコマで背景と色が違う部分（動いた物体）を全部重ねます。背景が少し動いて汚れるときは感度の数を大きく，物体が薄いときは小さくしてください。三脚などでカメラを固定して撮ると，きれいに重なります。</p>
+  </section>
+
+  <section class="card" id="trkCard">
+    <h2 class="card-title"><span class="step">3</span>対象を決めて追う</h2>
+    <div class="btn-row">
+      <div class="seg" role="radiogroup" aria-label="重ね方">
+        <label><input type="radio" name="omode" value="target" checked><span>対象だけを重ねる</span></label>
+        <label><input type="radio" name="omode" value="all"><span>動いたもの全部を重ねる</span></label>
+      </div>
+    </div>
+    <p class="note" style="margin-top:8px">下の画面で，追う物体（対象）を指でタップします（大きさは自動で決まります）。うまく囲めないときは四角くドラッグして囲みます。対象が写っていないときは ◀ ▶ で選ぶコマを変えます。手や人影がいっしょに動いても，対象だけを追います。</p>
+    <p class="note" id="pickEmpty">動画を読み込むと，ここに使う範囲の最初のコマが出ます。</p>
+    <div id="pickBox" class="hidden" style="margin-top:10px">
+      <canvas id="pickCv" class="trk-pick" aria-label="対象を選ぶ画面"></canvas>
+      <div class="stepper">
+        <button class="btn small" id="pPrev" type="button" aria-label="選ぶコマを1枚もどす">◀</button>
+        <button class="btn small" id="pNext" type="button" aria-label="選ぶコマを1枚進める">▶</button>
+        <span class="info" id="pInfo"></span>
+      </div>
+      <p class="status" id="pickMsg" style="margin-top:10px">対象をタップしてください</p>
+      <div class="btn-row hidden" id="lostRow" style="margin-top:10px">
+        <button class="btn" id="skipBtn" type="button">このコマはとばす</button>
+        <button class="btn" id="quitBtn" type="button">ここで追うのをやめる</button>
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn accent big" id="trkBtn" type="button" disabled>対象を追う</button>
+        <button class="btn" id="trkStop" type="button" disabled>中止</button>
+        <span class="status" id="trkStatus">まだ追っていません</span>
+      </div>
+      <div class="bar"><div id="trkBar"></div></div>
+    </div>
   </section>
 
   <section class="card">
-    <h2 class="card-title"><span class="step">3</span>動画をつくる</h2>
+    <h2 class="card-title"><span class="step">4</span>動画をつくる</h2>
     <div class="btn-row">
       <button class="btn accent big" id="runBtn" disabled>ストロボ動画をつくる</button>
       <button class="btn" id="stopBtn" disabled>中止</button>
@@ -304,12 +397,67 @@
     </div>
   </section>
 
+  <section class="card" id="mCard">
+    <h2 class="card-title"><span class="step">5</span>位置を測る（<span class="q">x</span>–<span class="q">t</span>・<span class="q">v</span>–<span class="q">t</span> グラフと加速度）</h2>
+    <ol class="howto">
+      <li>写っているものさしの両はしに「ものさし」の線を合わせ，実際の長さ [m] を入れます（縮尺が決まります）。</li>
+      <li>追った位置（番号の点）がずれていたら，「点を直す」でドラッグして直します。</li>
+      <li>表の <span class="q">x</span> は，最初の点からの運動の向きの位置です。表の値は直接直したり，表計算ソフトから貼り付けたりできます。</li>
+    </ol>
+    <p class="note" id="mEmpty">③で対象を追うと，ここに出ます。</p>
+    <div id="mBox" class="hidden">
+      <div class="settings" style="margin-top:12px">
+        <div><span class="lab">画像をさわったとき</span>
+          <div class="seg" role="radiogroup" aria-label="画像をさわったとき">
+            <label><input type="radio" name="tool" value="ruler" checked><span>ものさしを合わせる</span></label>
+            <label><input type="radio" name="tool" value="mark"><span>点を直す</span></label>
+            <label><input type="radio" name="tool" value="none"><span>画面を動かす</span></label>
+          </div>
+        </div>
+        <div class="field" style="width:12em"><label for="rulerIn">ものさしの長さ [m]</label><input type="number" id="rulerIn" min="0" step="any" placeholder="例：0.30"></div>
+        <div><span class="lab"><span class="q">x</span> の向き</span>
+          <div class="seg" role="radiogroup" aria-label="x の向き">
+            <label><input type="radio" name="axis" value="auto" checked><span>運動の向き</span></label>
+            <label><input type="radio" name="axis" value="h"><span>右向き</span></label>
+            <label><input type="radio" name="axis" value="v"><span>下向き</span></label>
+          </div>
+        </div>
+      </div>
+      <canvas id="mCanvas" class="pic" style="margin-top:12px" aria-label="追った位置とものさし"></canvas>
+      <div class="grid-4" style="margin-top:14px">
+        <div class="stat"><div class="stat-label">加速度 <span class="q">a</span>（<span class="q">v</span>–<span class="q">t</span> の傾き）</div><div class="stat-value" id="sA">—<small>m/s²</small></div></div>
+        <div class="stat"><div class="stat-label"><span class="q">v</span>–<span class="q">t</span> の切片</div><div class="stat-value" id="sV0">—<small>m/s</small></div></div>
+        <div class="stat"><div class="stat-label">点の数</div><div class="stat-value" id="sN">—<small>点</small></div></div>
+        <div class="stat"><div class="stat-label">縮尺</div><div class="stat-value" id="sScale" style="font-size:1.05rem;line-height:1.6">—</div></div>
+      </div>
+      <div class="grid-2" style="margin-top:14px">
+        <div>
+          <div class="sheet-wrap"><table class="sheet" id="xtTable"></table></div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn small" id="tsvBtn" type="button">表をコピー（TSV）</button>
+            <button class="btn small" id="rowAdd" type="button">行を足す</button>
+            <button class="btn small" id="reGen" type="button">追った値に戻す</button>
+            <button class="btn small" id="mPngBtn" type="button">点入りの写真（PNG）を保存</button>
+          </div>
+          <p class="note" id="copyMsg">表の値は直接直せます。Enter で次の行へ進み，表計算ソフトの列を貼り付けることもできます。<span class="q">v</span> は前の行からの区間の平均の速さ Δ<span class="q">x</span>/Δ<span class="q">t</span> です。</p>
+        </div>
+        <div>
+          <div class="chart-box"><canvas class="chart" id="xtChart"></canvas></div>
+          <div class="chart-box" style="margin-top:10px"><canvas class="chart" id="vtChart"></canvas></div>
+          <p class="note"><span class="q">v</span>–<span class="q">t</span> グラフの点は区間の中央の時刻にかき，直線は最小二乗法で引いています。その傾きが加速度 <span class="q">a</span> です。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="card">
     <details class="tips">
       <summary><span class="card-title" style="margin:0"><span class="step">先生へ</span>授業での使い方</span></summary>
       <ul class="howto" style="list-style:disc;padding-left:1.4em">
         <li><b>運動の記録</b>：台車や落下する球を撮り，重ね写しの写真（PNG）を配ると，記録タイマーのテープの代わりに一定時間 Δ<span class="q">t</span> ごとの位置が読み取れます。位置 <span class="q">x</span> と時刻 <span class="q">t</span> の表から，<span class="q">x</span>–<span class="q">t</span> グラフ・<span class="q">v</span>–<span class="q">t</span> グラフをかく活動につなげられます。</li>
         <li><b>コマ送り</b>は，1コマごとに時刻 <span class="q">t</span> を書き込んだ動画になります。投影しながら止めて位置を読ませるときに使います。</li>
+        <li><b>対象の追跡</b>：③でタップした物体の形（明るさの模様）と色を覚え，次のコマでは前の位置と速さから予想した位置の周りで，いちばん似ている所を探します（縮小した画像で計算するので，スマートフォンでも重くなりません）。隠れたり画面の外に出たりして似た所が見つからないと「見失いました」と出て止まり，そのコマで位置をタップすると続きから追います。</li>
+        <li><b>位置の記録</b>：⑤でものさしの縮尺を決めると，追った位置から <span class="q">x</span>–<span class="q">t</span> の表と <span class="q">x</span>–<span class="q">t</span>・<span class="q">v</span>–<span class="q">t</span> グラフ，加速度 <span class="q">a</span> が出ます。生徒に表の値から自分でグラフをかかせ，<span class="q">a</span> の値を確かめに使うこともできます。</li>
         <li>スマートフォンのスロー動画は，書き出すと 30 fps になることがあります。そのときは「撮影時のコマ数」に撮影の設定（240 など）を入れると，Δ<span class="q">t</span> が実際の時間になります。</li>
         <li>MP4 の書き出しには，部品（mp4-muxer）をインターネットから読み込みます（jsDelivr）。動画そのものは送りません。読み込めないときや Safari などで使えないときは，ブラウザの録画で書き出します（できる動画の長さだけ時間がかかります）。</li>
       </ul>
@@ -328,6 +476,548 @@
 
   let srcFile = null, srcUrl = null, outUrl = null, duration = 0, busy = false, stopReq = false;
   let compositeCanvas = null;
+  let tl = null;                 // コマ送りタイムライン
+  let bgCache = null;            // { key, data(ImageData), canvas }
+  let pick = null, pk = 0;       // 対象を選ぶコマ
+  let target = null;             // 選んだ対象 { t, box }
+  let lostWait = null, pickTimer = null, pickBusy = false, trkStopReq = false;
+  let trk = null;                // 追跡の結果 { sig, W, H, bg, tpat[], track[], tsz, s }
+  let ruler = null, mDrag = null, rows = [];
+  const pickCv = $("pickCv"), pctx = pickCv.getContext("2d");
+  const mCanvas = $("mCanvas"), mctx = mCanvas.getContext("2d");
+
+  /* ==== 共通JS（3版共通）ここから ==== */
+  /* ==== 追跡エンジン（3版共通・同じコード）ここから ==== */
+  /* 対象のテンプレート（縮小画像の画素）と色ヒストグラムを覚え，次のコマでは予測位置の周りで
+     正規化相互相関（NCC）＋色の一致度がいちばんよい位置を探す。DOM を使わない純粋な関数（attachPicker だけは画面用）。 */
+  const TRK = (() => {
+    const TSIZE = 24;                 // 縮小後の対象の大きさの目安 [画素]
+    const NB = 8;                     // 色ヒストグラム（色度 r,g）の分割数
+    const LOST_NCC = 0.45, LOST_COL = 0.4, LOST_SCORE = 0.5;
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+    /* RGBA を f×f の平均で縮小（R,G,B,Y の浮動小数） */
+    function down(d, W, H, f) {
+      f = Math.max(1, Math.floor(f));
+      const w = Math.max(1, Math.floor(W / f)), h = Math.max(1, Math.floor(H / f)), n = w * h;
+      const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), Y = new Float32Array(n);
+      const inv = 1 / (f * f);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let r = 0, g = 0, b = 0;
+          for (let yy = 0; yy < f; yy++) {
+            let p = ((y * f + yy) * W + x * f) * 4;
+            for (let xx = 0; xx < f; xx++, p += 4) { r += d[p]; g += d[p + 1]; b += d[p + 2]; }
+          }
+          const i = y * w + x;
+          R[i] = r * inv; G[i] = g * inv; B[i] = b * inv; Y[i] = 0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i];
+        }
+      }
+      return { w, h, f, R, G, B, Y };
+    }
+
+    /* 色の薄い画素（灰色・白・黒）は別のます目に入れる */
+    function binOf(r, g, b) {
+      const sum = r + g + b + 1e-6, sat = Math.max(r, g, b) - Math.min(r, g, b);
+      return sat < 18 ? NB * NB : Math.min(NB - 1, Math.floor(r / sum * NB * 1.25)) * NB + Math.min(NB - 1, Math.floor(g / sum * NB * 1.25));
+    }
+    /* 色度（r/(R+G+B), g/(R+G+B)）のヒストグラム。明るさが変わっても変わりにくい。中央ほど重い */
+    function hist(sm, cx, cy, hw, hh) {
+      const q = new Float32Array(NB * NB + 1);
+      let s = 0;
+      const x0 = Math.max(0, Math.floor(cx - hw)), x1 = Math.min(sm.w - 1, Math.ceil(cx + hw));
+      const y0 = Math.max(0, Math.floor(cy - hh)), y1 = Math.min(sm.h - 1, Math.ceil(cy + hh));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x - cx) / hw, dy = (y - cy) / hh, dd = dx * dx + dy * dy;
+          if (dd >= 1) continue;
+          const i = y * sm.w + x, r = sm.R[i], g = sm.G[i], b = sm.B[i], sum = r + g + b;
+          const wgt = (1 - dd) * Math.min(1, sum / 90);
+          if (wgt <= 0) continue;
+          const bin = binOf(r, g, b);
+          q[bin] += wgt; s += wgt;
+        }
+      }
+      if (s > 0) for (let k = 0; k < q.length; k++) q[k] /= s;
+      return q;
+    }
+    function bhatta(p, q) { let s = 0; for (let k = 0; k < p.length; k++) s += Math.sqrt(p[k] * q[k]); return s; }
+
+    /* テンプレート：楕円のマスクの中の明るさ（平均を引いたもの） */
+    function tplMask(hw, hh, w) {
+      const ax = hw * 1.25 + 1, ay = hh * 1.25 + 1, dx = [], dy = [];
+      const rx = Math.ceil(ax), ry = Math.ceil(ay);
+      for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) if ((x / ax) * (x / ax) + (y / ay) * (y / ay) <= 1) { dx.push(x); dy.push(y); }
+      const offs = new Int32Array(dx.length);
+      for (let k = 0; k < dx.length; k++) offs[k] = dy[k] * w + dx[k];
+      return { offs, dx, dy, n: dx.length, rx, ry };
+    }
+    function sample(sm, m, x, y) {
+      const v = new Float32Array(m.n), base = y * sm.w + x;
+      let mean = 0;
+      for (let k = 0; k < m.n; k++) { v[k] = sm.Y[base + m.offs[k]]; mean += v[k]; }
+      mean /= m.n;
+      let nn = 0;
+      for (let k = 0; k < m.n; k++) { v[k] -= mean; nn += v[k] * v[k]; }
+      return { v, norm: nn };
+    }
+    function nccAt(sm, m, tv, tn, x, y) {
+      if (x < m.rx || y < m.ry || x >= sm.w - m.rx || y >= sm.h - m.ry) return -1;
+      const Y = sm.Y, base = y * sm.w + x, offs = m.offs, n = m.n;
+      let s = 0, s2 = 0, st = 0;
+      for (let k = 0; k < n; k++) { const v = Y[base + offs[k]]; s += v; s2 += v * v; st += v * tv[k]; }
+      const vi = s2 - s * s / n;
+      if (vi <= 1e-6 || tn <= 1e-6) return 0;
+      return st / Math.sqrt(vi * tn);
+    }
+
+    /* 追跡の始まり：d は RGBA（W×H），box は {cx, cy, hw, hh}（もとの画素），i はコマ番号 */
+    function create(d, W, H, box, i) {
+      const f = Math.max(1, Math.floor(Math.max(box.hw, box.hh) * 2 / TSIZE));
+      const sm = down(d, W, H, f);
+      const st = { W, H, f, hw: Math.max(2, box.hw / f), hh: Math.max(2, box.hh / f), pts: [] };
+      st.m = tplMask(st.hw, st.hh, sm.w);
+      const x = clamp(Math.round(box.cx / f), st.m.rx, sm.w - 1 - st.m.rx), y = clamp(Math.round(box.cy / f), st.m.ry, sm.h - 1 - st.m.ry);
+      const t = sample(sm, st.m, x, y);
+      st.tv = t.v; st.tn = t.norm; st.tv0 = Float32Array.from(t.v); st.tn0 = t.norm;
+      st.hist = hist(sm, box.cx / f, box.cy / f, st.hw, st.hh);
+      st.pts.push({ i, x: box.cx / f, y: box.cy / f });
+      return st;
+    }
+    function predict(st, i) {
+      const p = st.pts, a = p[p.length - 1];
+      if (p.length < 2) return { x: a.x, y: a.y, r: Math.max(3 * Math.max(st.hw, st.hh), 0.12 * Math.max(st.W, st.H) / st.f), spd: 0 };
+      const b = p[p.length - 2], g1 = Math.max(1, a.i - b.i), vx = (a.x - b.x) / g1, vy = (a.y - b.y) / g1, k = i - a.i;
+      let ax = 0, ay = 0;
+      if (p.length >= 3) { const c = p[p.length - 3], g2 = Math.max(1, b.i - c.i); ax = (vx - (b.x - c.x) / g2) * 0.7; ay = (vy - (b.y - c.y) / g2) * 0.7; }
+      const spd = Math.hypot(vx, vy) * k, sz = Math.max(st.hw, st.hh);
+      return { x: a.x + (vx + ax) * k + 0.5 * (ax) * k * (k - 1), y: a.y + (vy + ay) * k + 0.5 * ay * k * (k - 1), r: Math.max(1.6 * sz, 0.45 * spd + 1.0 * sz, 6) * Math.max(1, k * 0.8), spd };
+    }
+
+    /* 探索窓の中で最もよい位置。返す座標は縮小画像の座標 */
+    function search(st, sm, pr) {
+      const m = st.m, r = pr.r;
+      const x0 = Math.max(m.rx, Math.floor(pr.x - r)), x1 = Math.min(sm.w - 1 - m.rx, Math.ceil(pr.x + r));
+      const y0 = Math.max(m.ry, Math.floor(pr.y - r)), y1 = Math.min(sm.h - 1 - m.ry, Math.ceil(pr.y + r));
+      if (x1 < x0 || y1 < y0) return null;
+      const step = (x1 - x0 + 1) * (y1 - y0 + 1) > 5000 ? 2 : 1;
+      const cand = [];
+      for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) cand.push({ x, y, c: nccAt(sm, m, st.tv, st.tn, x, y) });
+      cand.sort((a, b) => b.c - a.c);
+      const pick = [], sep = Math.max(2, Math.min(st.hw, st.hh));
+      for (const c of cand) {
+        if (pick.length >= 6 || c.c < cand[0].c - 0.45) break;
+        if (pick.every((p) => Math.abs(p.x - c.x) > sep || Math.abs(p.y - c.y) > sep)) pick.push(c);
+      }
+      let best = null;
+      for (const c0 of pick) {
+        let c = c0;
+        if (step > 1) for (let yy = -1; yy <= 1; yy++) for (let xx = -1; xx <= 1; xx++) { const v = nccAt(sm, m, st.tv, st.tn, c0.x + xx, c0.y + yy); if (v > c.c) c = { x: c0.x + xx, y: c0.y + yy, c: v }; }
+        const col = bhatta(st.hist, hist(sm, c.x, c.y, st.hw, st.hh));
+        const dist = Math.hypot(c.x - pr.x, c.y - pr.y) / Math.max(1, r);
+        const score = 0.6 * Math.max(0, c.c) + 0.4 * col - 0.12 * dist * dist;
+        if (!best || score > best.score) best = { x: c.x, y: c.y, ncc: c.c, col, score };
+      }
+      if (!best) return null;
+      // 放物線で画素より細かい位置に
+      const fx = (a, b, c) => { const den = a - 2 * b + c; return den < 0 ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0; };
+      const cl = nccAt(sm, m, st.tv, st.tn, best.x - 1, best.y), cr = nccAt(sm, m, st.tv, st.tn, best.x + 1, best.y);
+      const cu = nccAt(sm, m, st.tv, st.tn, best.x, best.y - 1), cd = nccAt(sm, m, st.tv, st.tn, best.x, best.y + 1);
+      best.sx = best.x + (cl > -1 && cr > -1 ? fx(cl, best.ncc, cr) : 0);
+      best.sy = best.y + (cu > -1 && cd > -1 ? fx(cu, best.ncc, cd) : 0);
+      return best;
+    }
+    function learn(st, sm, x, y, rate) {
+      const t = sample(sm, st.m, x, y);
+      for (let k = 0; k < t.v.length; k++) st.tv[k] = (1 - rate) * st.tv[k] + rate * t.v[k];
+      let nn = 0; for (let k = 0; k < st.tv.length; k++) nn += st.tv[k] * st.tv[k]; st.tn = nn;
+      const q = hist(sm, x, y, st.hw, st.hh);
+      for (let k = 0; k < q.length; k++) st.hist[k] = (1 - rate * 0.5) * st.hist[k] + rate * 0.5 * q[k];
+    }
+
+    /* 次のコマ i を探す。{x, y（もとの画素）, ncc, col, score, lost} */
+    function next(st, d, i) {
+      const sm = down(d, st.W, st.H, st.f), pr = predict(st, i);
+      const b = search(st, sm, pr);
+      if (!b || b.ncc < LOST_NCC || b.col < LOST_COL || b.score < LOST_SCORE) {
+        return { lost: true, x: pr.x * st.f, y: pr.y * st.f, ncc: b ? b.ncc : 0, col: b ? b.col : 0, score: b ? b.score : 0 };
+      }
+      st.pts.push({ i, x: b.sx, y: b.sy });
+      // テンプレートはゆっくり更新（はじめの形から離れすぎないように）
+      if (b.ncc > 0.7 && b.col > 0.6) {
+        learn(st, sm, b.x, b.y, 0.12);
+        let s = 0; for (let k = 0; k < st.tv.length; k++) s += st.tv[k] * st.tv0[k];
+        if (s / Math.sqrt(st.tn * st.tn0 + 1e-9) < 0.6) { st.tv.set(st.tv0); st.tn = st.tn0; }
+      }
+      return { lost: false, x: b.sx * st.f, y: b.sy * st.f, ncc: b.ncc, col: b.col, score: b.score };
+    }
+    /* 見失ったあと，本人が指した位置 (x, y) から続ける。近くに対象が見えればそこへ合わせる */
+    function reinit(st, d, i, x, y, box) {
+      const sm = down(d, st.W, st.H, st.f);
+      if (box) { st.hw = Math.max(2, box.hw / st.f); st.hh = Math.max(2, box.hh / st.f); st.m = tplMask(st.hw, st.hh, sm.w); const t = sample(sm, st.m, clamp(Math.round(x / st.f), st.m.rx, sm.w - 1 - st.m.rx), clamp(Math.round(y / st.f), st.m.ry, sm.h - 1 - st.m.ry)); st.tv = t.v; st.tn = t.norm; st.tv0 = Float32Array.from(t.v); st.tn0 = t.norm; st.hist = hist(sm, x / st.f, y / st.f, st.hw, st.hh); }
+      const pr = { x: x / st.f, y: y / st.f, r: Math.max(3, 0.6 * Math.max(st.hw, st.hh)) };
+      const b = search(st, sm, pr);
+      let px = x / st.f, py = y / st.f, seen = false;
+      if (b && b.ncc > 0.6 && b.col > 0.5) { px = b.sx; py = b.sy; seen = true; learn(st, sm, b.x, b.y, 0.3); }
+      // 速さは前の点との差から引きつぐ（隠れていたコマも，指した位置を使う）
+      st.pts.push({ i, x: px, y: py });
+      return { x: px * st.f, y: py * st.f, seen };
+    }
+
+    /* タップした所から対象の大きさを推定。bg（RGBA，なければ null）との差のかたまり，だめなら色の近い範囲 */
+    function estimateBox(d, bg, W, H, tx, ty, th) {
+      const f = Math.max(1, Math.round(Math.max(W, H) / 320)), sm = down(d, W, H, f), w = sm.w, h = sm.h, n = w * h;
+      const sx = clamp(Math.round(tx / f), 0, w - 1), sy = clamp(Math.round(ty / f), 0, h - 1);
+      const lim = { x0: Math.max(0, sx - Math.round(w * 0.3)), x1: Math.min(w - 1, sx + Math.round(w * 0.3)), y0: Math.max(0, sy - Math.round(h * 0.35)), y1: Math.min(h - 1, sy + Math.round(h * 0.35)) };
+      const grow = (ok, seed) => {
+        const seen = new Uint8Array(n), st = [seed]; seen[seed] = 1;
+        let x0 = w, y0 = h, x1 = -1, y1 = -1, cnt = 0, edge = false;
+        while (st.length) {
+          const j = st.pop(), x = j % w, y = (j / w) | 0; cnt++;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + ddx, ny = y + ddy;
+            if (nx < lim.x0 || ny < lim.y0 || nx > lim.x1 || ny > lim.y1) { edge = true; continue; }
+            const k = ny * w + nx; if (!seen[k] && ok(k)) { seen[k] = 1; st.push(k); }
+          }
+        }
+        return { x0, y0, x1, y1, cnt, edge };
+      };
+      const good = (b) => b && b.cnt >= 6 && !b.edge && (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1) < 0.12 * n;
+      let b = null;
+      if (bg) {
+        const bs = down(bg, W, H, f), t = th || 40;
+        const mk = (k) => Math.max(Math.abs(sm.R[k] - bs.R[k]), Math.abs(sm.G[k] - bs.G[k]), Math.abs(sm.B[k] - bs.B[k])) > t;
+        let seed = -1, bd = 1e9; const rr = Math.max(3, Math.round(Math.max(w, h) * 0.03));
+        for (let y = Math.max(0, sy - rr); y <= Math.min(h - 1, sy + rr); y++) for (let x = Math.max(0, sx - rr); x <= Math.min(w - 1, sx + rr); x++) {
+          const k = y * w + x, dd = (x - sx) * (x - sx) + (y - sy) * (y - sy); if (dd < bd && mk(k)) { bd = dd; seed = k; }
+        }
+        if (seed >= 0) b = grow(mk, seed);
+      }
+      if (!good(b)) {
+        const k0 = sy * w + sx; let r0 = 0, g0 = 0, b0 = 0, c = 0;
+        for (let y = Math.max(0, sy - 1); y <= Math.min(h - 1, sy + 1); y++) for (let x = Math.max(0, sx - 1); x <= Math.min(w - 1, sx + 1); x++) { const k = y * w + x; r0 += sm.R[k]; g0 += sm.G[k]; b0 += sm.B[k]; c++; }
+        r0 /= c; g0 /= c; b0 /= c;
+        const ok = (k) => Math.max(Math.abs(sm.R[k] - r0), Math.abs(sm.G[k] - g0), Math.abs(sm.B[k] - b0)) < 42;
+        const b2 = grow(ok, k0);
+        if (good(b2)) b = b2;
+        else if (!good(b)) b = null;
+      }
+      if (!b) { const r = Math.max(W, H) * 0.035; return { cx: tx, cy: ty, hw: r, hh: r, auto: false }; }
+      return { cx: (b.x0 + b.x1 + 1) / 2 * f, cy: (b.y0 + b.y1 + 1) / 2 * f, hw: Math.max(4, (b.x1 - b.x0 + 1) / 2 * f), hh: Math.max(4, (b.y1 - b.y0 + 1) / 2 * f), auto: true };
+    }
+
+    /* 対象だけを切り抜く：対象の四角（少し広げる）の中で，背景との差があり，中心とつながった画素だけ */
+    function cutout(d, bg, W, H, cx, cy, hw, hh, th, hq) {
+      const ax = hw * 1.18 + 3, ay = hh * 1.18 + 3;
+      const x0 = Math.max(0, Math.floor(cx - ax)), x1 = Math.min(W - 1, Math.ceil(cx + ax));
+      const y0 = Math.max(0, Math.floor(cy - ay)), y1 = Math.min(H - 1, Math.ceil(cy + ay));
+      const w = x1 - x0 + 1, h = y1 - y0 + 1;
+      if (w < 2 || h < 2) return null;
+      const m = new Uint8Array(w * h), m2 = new Uint8Array(w * h), t = th || 40;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const p = ((y + y0) * W + x + x0) * 4;
+        if (Math.max(Math.abs(d[p] - bg[p]), Math.abs(d[p + 1] - bg[p + 1]), Math.abs(d[p + 2] - bg[p + 2])) > t) m[y * w + x] = 1;
+      }
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (m[i - w - 1] + m[i - w] + m[i - w + 1] + m[i - 1] + m[i] + m[i + 1] + m[i + w - 1] + m[i + w] + m[i + w + 1] >= 5) m2[i] = 1;
+      }
+      // 対象の色ヒストグラム hq があれば，中心から離れた所で対象にない色（手など）を落とす
+      if (hq) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!m2[i]) continue;
+        const dx = (x + x0 - cx) / Math.max(1, hw * 0.6), dy = (y + y0 - cy) / Math.max(1, hh * 0.6);
+        if (dx * dx + dy * dy <= 1) continue;
+        const p = ((y + y0) * W + x + x0) * 4;
+        if (hq[binOf(d[p], d[p + 1], d[p + 2])] < 0.01) m2[i] = 0;
+      }
+      const keep = new Uint8Array(w * h), stack = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const dx = (x + x0 - cx) / Math.max(1, hw * 0.7), dy = (y + y0 - cy) / Math.max(1, hh * 0.7), i = y * w + x;
+        if (m2[i] && dx * dx + dy * dy <= 1) { keep[i] = 1; stack.push(i); }
+      }
+      while (stack.length) {
+        const i = stack.pop(), x = i % w, y = (i / w) | 0;
+        if (x > 0 && m2[i - 1] && !keep[i - 1]) { keep[i - 1] = 1; stack.push(i - 1); }
+        if (x < w - 1 && m2[i + 1] && !keep[i + 1]) { keep[i + 1] = 1; stack.push(i + 1); }
+        if (y > 0 && m2[i - w] && !keep[i - w]) { keep[i - w] = 1; stack.push(i - w); }
+        if (y < h - 1 && m2[i + w] && !keep[i + w]) { keep[i + w] = 1; stack.push(i + w); }
+      }
+      let cnt = 0; for (let i = 0; i < keep.length; i++) cnt += keep[i];
+      if (cnt < Math.PI * hw * hh * 0.06) return null;   // 背景とほとんど同じ（隠れているなど）なら重ねない
+      const rgba = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < keep.length; i++) {
+        if (!keep[i]) continue;
+        const x = i % w, y = (i / w) | 0, p = ((y + y0) * W + x + x0) * 4, r = i * 4;
+        rgba[r] = d[p]; rgba[r + 1] = d[p + 1]; rgba[r + 2] = d[p + 2]; rgba[r + 3] = 255;
+      }
+      return { x: x0, y: y0, w, h, rgba, count: cnt };
+    }
+
+    /* 位置の列 → 軸に沿った x [m]。axis: "auto"（運動の向き），"h"（右向き），"v"（下向き） */
+    function project(pts, axis, scale) {
+      const ok = pts.filter((p) => p && Number.isFinite(p.x));
+      if (!ok.length) return { ux: 1, uy: 0, xs: pts.map(() => NaN) };
+      let ux = 1, uy = 0;
+      if (axis === "v") { ux = 0; uy = 1; }
+      else if (axis === "auto" && ok.length >= 2) {
+        let mx = 0, my = 0; ok.forEach((p) => { mx += p.x; my += p.y; }); mx /= ok.length; my /= ok.length;
+        let sxx = 0, syy = 0, sxy = 0; ok.forEach((p) => { const a = p.x - mx, b = p.y - my; sxx += a * a; syy += b * b; sxy += a * b; });
+        const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); ux = Math.cos(th); uy = Math.sin(th);
+        const a = ok[0], z = ok[ok.length - 1];
+        if ((z.x - a.x) * ux + (z.y - a.y) * uy < 0) { ux = -ux; uy = -uy; }
+      }
+      const o = ok[0];
+      return { ux, uy, xs: pts.map((p) => (p && Number.isFinite(p.x) ? ((p.x - o.x) * ux + (p.y - o.y) * uy) * scale : NaN)) };
+    }
+    /* 区間の平均の速さ v = Δx/Δt（時刻は区間の中央） */
+    function velocities(ts, xs) {
+      const out = [];
+      let prev = -1;
+      for (let i = 0; i < ts.length; i++) {
+        if (!Number.isFinite(ts[i]) || !Number.isFinite(xs[i])) continue;
+        if (prev >= 0 && ts[i] > ts[prev]) out.push({ t: (ts[i] + ts[prev]) / 2, v: (xs[i] - xs[prev]) / (ts[i] - ts[prev]), i0: prev, i1: i });
+        prev = i;
+      }
+      return out;
+    }
+    /* 最小二乗の直線 y = a x + b */
+    function fit(xs, ys) {
+      let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let i = 0; i < xs.length; i++) { if (!Number.isFinite(xs[i]) || !Number.isFinite(ys[i])) continue; n++; sx += xs[i]; sy += ys[i]; sxx += xs[i] * xs[i]; sxy += xs[i] * ys[i]; }
+      const den = n * sxx - sx * sx;
+      if (n < 2 || Math.abs(den) < 1e-12) return null;
+      const a = (n * sxy - sx * sy) / den;
+      return { a, b: (sy - a * sx) / n, n };
+    }
+
+    /* 画面用：キャンバスの上でタップ（点）またはドラッグ（四角） */
+    function attachPicker(cv, opt) {
+      let start = null, cur = null, moved = false;
+      const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height, k: cv.width / Math.max(1, r.width) }; };
+      cv.addEventListener("pointerdown", (e) => { if (opt.enabled && !opt.enabled()) return; e.preventDefault(); start = pt(e); cur = start; moved = false; try { cv.setPointerCapture(e.pointerId); } catch (er) {} });
+      cv.addEventListener("pointermove", (e) => {
+        if (!start) return; cur = pt(e);
+        if (opt.allowBox && Math.hypot(cur.x - start.x, cur.y - start.y) > 12 * start.k) moved = true;
+        if (moved && opt.onDrag) opt.onDrag({ x0: Math.min(start.x, cur.x), y0: Math.min(start.y, cur.y), x1: Math.max(start.x, cur.x), y1: Math.max(start.y, cur.y) });
+      });
+      const end = () => {
+        if (!start) return;
+        const a = start, b = cur; start = null;
+        if (moved) { const hw = Math.abs(b.x - a.x) / 2, hh = Math.abs(b.y - a.y) / 2; opt.onPick({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, box: { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, hw: Math.max(3, hw), hh: Math.max(3, hh) } }); }
+        else opt.onPick({ x: a.x, y: a.y, box: null });
+      };
+      cv.addEventListener("pointerup", end);
+      cv.addEventListener("pointercancel", () => { start = null; });
+    }
+
+    return { down, hist, bhatta, binOf, create, next, reinit, predict, estimateBox, cutout, project, velocities, fit, attachPicker, LOST_NCC, LOST_COL, LOST_SCORE };
+  })();
+  /* ==== 追跡エンジン ここまで ==== */
+
+  /* ==== コマ送りタイムライン（3版共通・同じコード）ここから ==== */
+  /* 大きな画面（video）をコマ送りし，「✓ ここから」「✓ ここまで」で範囲を決める。帯はサムネイルを並べたもの。
+     opt: { video, kid, words, fps(): 動画のコマ数, info(r): 下に出す文（HTML）, onChange(r), busy() } */
+  function makeTimeline(root, opt) {
+    const video = opt.video, kid = !!opt.kid, wd = opt.words;
+    const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (tag === "button") e.type = "button"; return e; };
+    root.classList.add("tl"); if (kid) root.classList.add("tl-kid");
+    root.innerHTML = "";
+    const nav = mk("div", "tl-nav");
+    const bBB = mk("button", "tl-b", "◀◀"), bB = mk("button", "tl-b", "◀"), now = mk("span", "tl-now", "—"), bF = mk("button", "tl-b", "▶"), bFF = mk("button", "tl-b", "▶▶");
+    bBB.setAttribute("aria-label", wd.back); bB.setAttribute("aria-label", wd.back1); bF.setAttribute("aria-label", wd.fwd1); bFF.setAttribute("aria-label", wd.fwd);
+    nav.append(bBB, bB, now, bF, bFF);
+    const inner = mk("div", "tl-in"), lane = mk("div", "tl-lane"), strip = mk("div", "tl-strip");
+    const th = mk("canvas", "tl-th"), dl = mk("div", "tl-dim"), dr = mk("div", "tl-dim"), head = mk("div", "tl-head");
+    const flag = [mk("button", "tl-flag tl-f0 hidden", "<canvas width='96' height='54'></canvas><span></span>"), mk("button", "tl-flag tl-f1 hidden", "<canvas width='96' height='54'></canvas><span></span>")];
+    flag[0].setAttribute("aria-label", wd.flag0); flag[1].setAttribute("aria-label", wd.flag1);
+    lane.append(flag[0], flag[1]); strip.append(th, dl, dr, head); inner.append(lane, strip);
+    const checks = mk("div", "tl-checks");
+    const ck = [mk("button", "tl-ck tl-c0", wd.from), mk("button", "tl-ck tl-c1", wd.to)];
+    const bPlay = mk("button", "tl-b tl-play", wd.play);
+    checks.append(ck[0], ck[1]);
+    const foot = mk("div", "tl-foot"), info = mk("p", "tl-info");
+    foot.append(bPlay, info);
+    const aux = mk("video", "tl-aux");
+    aux.muted = true; aux.playsInline = true; aux.setAttribute("playsinline", ""); aux.preload = "auto";
+    root.append(nav, inner, checks, foot, aux);
+
+    const want = new Set();   // シークが終わってから旗の小さな画像を描く
+    let dur = 0, cur = 0, seeking = false, pend = null, loop = false, raf = 0, gen = 0, enabled = false;
+    const t = [0, 0], set = [false, false];
+    const fps = () => { const f = opt.fps && opt.fps(); return f > 0 ? f : 30; };
+    const nF = () => Math.max(1, Math.floor(dur * fps() + 1e-6));
+    const ck01 = (k) => Math.max(0, Math.min(nF() - 1, Math.round(k)));
+    const kOf = (tt) => ck01(Math.floor(tt * fps() + 1e-3));
+    const off = () => !enabled || (opt.busy && opt.busy());
+    const fmtS = (x) => x.toFixed(2) + " s";
+    function range() {
+      const a = set[0] ? t[0] : 0, b = set[1] ? t[1] : (nF() - 1) / fps();
+      return { t0: a, t1: b, set0: set[0], set1: set[1], k0: kOf(a), k1: kOf(b), fps: fps(), both: set[0] && set[1] };
+    }
+    function go(k) {
+      if (!dur) return;
+      cur = ck01(k);
+      const tt = Math.min((cur + 0.5) / fps(), Math.max(0, dur - 1e-3));
+      if (seeking) pend = tt; else { seeking = true; video.currentTime = tt; }
+      draw();
+    }
+    video.addEventListener("seeked", () => {
+      seeking = false;
+      if (pend != null) { const tt = pend; pend = null; seeking = true; video.currentTime = tt; return; }
+      want.forEach((j) => grabFlag(j)); want.clear();
+    });
+    video.addEventListener("timeupdate", () => { if (!seeking && pend == null && !video.paused) { cur = kOf(video.currentTime); draw(); } });
+    video.addEventListener("pause", () => { if (!seeking && pend == null && dur) { cur = kOf(video.currentTime); draw(); } });
+
+    function draw() {
+      if (!dur) return;
+      const f = fps(), n = nF(), r = range(), pos = (k) => (n > 1 ? k / (n - 1) * 100 : 0) + "%";
+      now.textContent = kid ? (cur / f).toFixed(1) + wd.sec : "t = " + (cur / f).toFixed(3) + " s（" + (cur + 1) + " コマ目）";
+      head.style.left = pos(cur);
+      dl.style.left = "0"; dl.style.width = set[0] ? pos(r.k0) : "0";
+      dr.style.left = set[1] ? pos(r.k1) : "100%"; dr.style.right = "0"; dr.style.width = "auto";
+      for (const j of [0, 1]) {
+        flag[j].classList.toggle("hidden", !set[j]);
+        ck[j].classList.toggle("on", set[j]);
+        if (set[j]) {
+          const k = j ? r.k1 : r.k0;
+          flag[j].style.left = pos(k);
+          flag[j].querySelector("span").textContent = kid ? (j ? wd.flag1 : wd.flag0) : fmtS(k / f);
+        }
+      }
+      info.innerHTML = opt.info ? opt.info(r) : "";
+    }
+    function grabFlag(j) {
+      if (seeking) { want.add(j); return; }
+      const c = flag[j].querySelector("canvas"), g = c.getContext("2d");
+      try { if (video.videoWidth) cover(g, video, c.width, c.height, 0, 0); } catch (e) { /* 描けないときは空のまま */ }
+    }
+    function cover(g, src, w, h, x, y) {
+      const sw = src.videoWidth, sh = src.videoHeight, s = Math.max(w / sw, h / sh), cw = w / s, chh = h / s;
+      g.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, x, y, w, h);
+    }
+    function check(j) {
+      if (off() || !dur) return;
+      stopLoop();
+      const tt = cur / fps();
+      t[j] = tt; set[j] = true;
+      if (set[0] && set[1] && t[1] < t[0]) {         // おわりがはじめより前なら入れかえる
+        const a = t[0]; t[0] = t[1]; t[1] = a;
+        const c0 = flag[0].querySelector("canvas"), c1 = flag[1].querySelector("canvas"), tmp = document.createElement("canvas");
+        tmp.width = c0.width; tmp.height = c0.height; tmp.getContext("2d").drawImage(c0, 0, 0);
+        c0.getContext("2d").drawImage(c1, 0, 0); c1.getContext("2d").drawImage(tmp, 0, 0);
+        if (j === 0) grabFlag(1); else grabFlag(0);
+      } else grabFlag(j);
+      draw();
+      if (opt.onChange) opt.onChange(range());
+    }
+    ck[0].addEventListener("click", () => check(0));
+    ck[1].addEventListener("click", () => check(1));
+
+    /* ◀◀ ◀ ▶ ▶▶：押し続けると連続で送る */
+    function hold(btn, steps) {
+      let tm = 0, iv = 0;
+      const stopH = () => { clearTimeout(tm); clearInterval(iv); tm = iv = 0; };
+      btn.addEventListener("pointerdown", (e) => {
+        if (off() || !dur) return;
+        e.preventDefault(); stopLoop(); stopH(); go(cur + steps());
+        tm = setTimeout(() => { iv = setInterval(() => go(cur + steps()), 110); }, 380);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stopH));
+      btn.addEventListener("click", (e) => { if (e.detail === 0 && !off()) { stopLoop(); go(cur + steps()); } });   // キーボード
+    }
+    const half = () => Math.max(1, Math.round(fps() * 0.5));
+    hold(bBB, () => -half()); hold(bB, () => -1); hold(bF, () => 1); hold(bFF, () => half());
+
+    /* 帯をなぞる（スクラブ）・旗をタップでそのコマへ・旗のドラッグ */
+    const kAt = (e) => { const rc = strip.getBoundingClientRect(); return ck01((e.clientX - rc.left) / Math.max(1, rc.width) * (nF() - 1)); };
+    let scrub = false;
+    strip.addEventListener("pointerdown", (e) => { if (off() || !dur) return; e.preventDefault(); stopLoop(); scrub = true; try { strip.setPointerCapture(e.pointerId); } catch (er) {} go(kAt(e)); });
+    strip.addEventListener("pointermove", (e) => { if (scrub) go(kAt(e)); });
+    ["pointerup", "pointercancel"].forEach((ev) => strip.addEventListener(ev, () => { scrub = false; }));
+    flag.forEach((fl, j) => {
+      let st = null;
+      fl.addEventListener("pointerdown", (e) => { if (off()) return; e.preventDefault(); stopLoop(); st = { x: e.clientX, moved: false }; try { fl.setPointerCapture(e.pointerId); } catch (er) {} });
+      fl.addEventListener("pointermove", (e) => {
+        if (!st) return;
+        if (Math.abs(e.clientX - st.x) > 8) st.moved = true;
+        if (st.moved) { go(kAt(e)); t[j] = cur / fps(); draw(); }
+      });
+      fl.addEventListener("pointerup", () => {
+        if (!st) return;
+        const moved = st.moved; st = null;
+        if (moved) { check(j); return; }
+        go(j ? range().k1 : range().k0);     // 旗をタップ：そのコマへ飛ぶ
+      });
+      fl.addEventListener("pointercancel", () => { st = null; });
+      fl.addEventListener("click", (e) => { if (e.detail === 0 && !off()) go(j ? range().k1 : range().k0); });
+    });
+
+    /* 範囲をくり返し再生 */
+    function tick() {
+      if (!loop) return;
+      const r = range();
+      if (video.currentTime >= r.t1 + 1 / fps() || video.ended) { video.currentTime = r.t0 + 0.5 / fps(); if (video.paused) video.play().catch(() => {}); }
+      cur = kOf(video.currentTime); draw();
+      raf = requestAnimationFrame(tick);
+    }
+    function stopLoop() { if (!loop) return; loop = false; cancelAnimationFrame(raf); video.pause(); bPlay.textContent = wd.play; }
+    bPlay.addEventListener("click", () => {
+      if (off() || !dur) return;
+      if (loop) { stopLoop(); return; }
+      const r = range();
+      loop = true; bPlay.textContent = wd.stop;
+      pend = null; seeking = false;
+      video.currentTime = r.t0 + 0.5 / fps();
+      video.play().catch(() => stopLoop());
+      raf = requestAnimationFrame(tick);
+    });
+
+    /* サムネイル：別の video でシークして並べる（失敗しても帯は使える） */
+    async function thumbs() {
+      const my = ++gen;
+      const cw = Math.max(200, strip.clientWidth || 600), chh = strip.clientHeight || 48;
+      const n = Math.max(5, Math.min(24, Math.round(cw / (kid ? 76 : 62))));
+      const sw = Math.round(cw / n * 2), sh = chh * 2;
+      th.width = sw * n; th.height = sh;
+      const g = th.getContext("2d"); g.fillStyle = "#1d1d1b"; g.fillRect(0, 0, th.width, th.height);
+      aux.src = video.currentSrc || video.src;
+      const ok = await new Promise((res) => { const to = setTimeout(() => res(false), 4000); aux.onloadeddata = () => { clearTimeout(to); res(true); }; aux.onerror = () => { clearTimeout(to); res(false); }; aux.load(); });
+      if (!ok) return;
+      for (let i = 0; i < n; i++) {
+        if (my !== gen) return;
+        const tt = Math.min(dur - 0.05, (i + 0.5) / n * dur);
+        const done = await new Promise((res) => { const to = setTimeout(() => res(false), 1500); aux.onseeked = () => { clearTimeout(to); res(true); }; aux.currentTime = Math.max(0, tt); });
+        if (my !== gen) return;
+        if (done && aux.videoWidth) { try { cover(g, aux, sw - 2, sh, i * sw + 1, 0); } catch (e) { return; } }
+      }
+      aux.removeAttribute("src"); aux.load();
+    }
+
+    return {
+      load(d) {
+        stopLoop(); dur = d > 0 ? d : 0; cur = 0; set[0] = set[1] = false; t[0] = t[1] = 0; pend = null; seeking = false; enabled = dur > 0;
+        root.setAttribute("aria-disabled", enabled ? "false" : "true");
+        draw(); thumbs();
+      },
+      range,
+      setRange(a, b) {    // 数値の入力から（旗を付ける）
+        if (!dur) return;
+        if (Number.isFinite(a)) { t[0] = kOf(a) / fps(); set[0] = true; }
+        if (Number.isFinite(b)) { t[1] = kOf(b) / fps(); set[1] = true; }
+        if (set[0] && set[1] && t[1] < t[0]) { const x = t[0]; t[0] = t[1]; t[1] = x; }
+        draw();
+      },
+      clear() { set[0] = set[1] = false; draw(); },
+      refresh() { draw(); },
+      stop: stopLoop,
+      go,
+      current: () => cur,
+    };
+  }
+  /* ==== コマ送りタイムライン ここまで ==== */
+  /* ==== 共通JS ここまで ==== */
 
   /* ---------- 表示の補助 ---------- */
   const fmt = (x, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : "—");
@@ -456,6 +1146,8 @@
     srcUrl = URL.createObjectURL(file);
     $("srcBox").classList.remove("hidden");
     resetOutput();
+    pick = null; target = null; bgCache = null; pk = 0; trk = null; showMeasure();
+    $("pickBox").classList.add("hidden"); $("pickEmpty").classList.remove("hidden");
     setStatus("動画を調べています", "live");
     video.src = srcUrl;
     try {
@@ -487,8 +1179,10 @@
     $("nIn").value = Math.max(1, Math.round(fps / 10));
     $("t0In").value = 0;
     $("t1In").value = fmt(duration, 3);
-    for (const id of ["fpsIn", "capIn", "nIn", "dtIn", "t0In", "t1In", "t0Now", "t1Now", "runBtn"]) $(id).disabled = false;
+    for (const id of ["fpsIn", "capIn", "nIn", "dtIn", "t0In", "t1In", "runBtn"]) $(id).disabled = false;
+    tl.load(duration);
     update();
+    schedulePick();
     setStatus("準備ができました");
   }
 
@@ -520,16 +1214,25 @@
     if (document.activeElement !== $("dtIn") && ok) $("dtIn").value = fmt(s.dt, 4);
     $("thBox").classList.toggle("hidden", s.mode !== "strobe");
     $("runBtn").disabled = busy || !ok || s.count < 1;
+    const both = tl && tl.range().both, tg = omode() === "target", valid = trkOk(s);
+    $("trkBtn").disabled = busy || !ok || s.count < 2 || !pick;
+    $("trkBtn").textContent = both ? "この範囲で対象を追う" : "対象を追う";
+    $("trkBtn").classList.toggle("tl-ready", !!both && tg && !valid && !busy && !!target);
+    $("runBtn").classList.toggle("tl-ready", !!both && (!tg || valid) && !busy && !outUrl);
+    if (tl) tl.refresh();
   }
-  ["fpsIn", "capIn", "nIn", "t0In", "t1In", "speedIn", "thIn", "labelIn", "holdIn"].forEach((id) => $(id).addEventListener("input", update));
+  function rangeInfo(r) {
+    if (!duration) return "";
+    const s = settings(), ts = (set, t, k) => (set ? fmt(t, 3) + " s（" + (k + 1) + " コマ目）" : "—");
+    return "はじめ " + ts(r.set0, r.t0, r.k0) + " → おわり " + ts(r.set1, r.t1, r.k1) + "<br>長さ " + fmt(r.t1 - r.t0, 2) + " s・" + (r.k1 - r.k0 + 1) + " コマ（抜き出すコマ " + s.count + "）" + (r.set0 || r.set1 ? "" : "　旗を付けないときは動画の全部を使います");
+  }
+  ["fpsIn", "capIn", "nIn", "speedIn", "thIn", "labelIn", "holdIn"].forEach((id) => $(id).addEventListener("input", update));
   document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", update));
   $("dtIn").addEventListener("change", () => {
     const cap = parseFloat($("capIn").value), dt = parseFloat($("dtIn").value);
     if (cap > 0 && dt > 0) $("nIn").value = Math.max(1, Math.round(dt * cap));
     update();
   });
-  $("t0Now").addEventListener("click", () => { $("t0In").value = fmt(video.currentTime, 3); update(); });
-  $("t1Now").addEventListener("click", () => { $("t1In").value = fmt(video.currentTime, 3); update(); });
 
   /* ---------- ファイルの受け取り ---------- */
   /* ほかの経路で読み込むときは，録画中でなければカメラを止める */
@@ -789,6 +1492,9 @@
   async function run() {
     const s = settings();
     if (!(s.count >= 1)) return;
+    const useT = s.mode === "strobe" && omode() === "target";
+    if (useT && !trkOk(s)) { setStatus("先に③で対象を追ってください（③で「動いたもの全部を重ねる」にすれば不要です）", "err"); $("trkCard").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (tl) tl.stop();
     busy = true; stopReq = false; update();
     $("stopBtn").disabled = false;
     resetOutput();
@@ -811,20 +1517,27 @@
       const cctx = comp.getContext("2d");
       for (let i = 0; i < s.count; i++) {
         if (stopReq) throw new Error("中止しました");
-        const t = Math.min(s.t0 + i * s.stepV + 0.5 / s.fps, duration - 0.5 / s.fps);
-        await seekTo(Math.max(0, t));
-        wctx.drawImage(video, 0, 0, W, H);
-        const img = wctx.getImageData(0, 0, W, H);
-        if (!bg) { bg = img; acc = new ImageData(new Uint8ClampedArray(img.data), W, H); }
-        else {
-          const a = acc.data, b = bg.data, f = img.data, th = s.th;
-          for (let p = 0; p < f.length; p += 4) {
-            const d = Math.max(Math.abs(f[p] - b[p]), Math.abs(f[p + 1] - b[p + 1]), Math.abs(f[p + 2] - b[p + 2]));
-            if (d > th) { a[p] = f[p]; a[p + 1] = f[p + 1]; a[p + 2] = f[p + 2]; }
+        if (useT) {
+          // 対象だけ：中央値の背景の上に，追った対象の切り抜きを重ねていく
+          if (i === 0) cctx.drawImage(trk.bg, 0, 0);
+          const p = trk.tpat[i]; if (p) cctx.drawImage(p.canvas, p.x, p.y);
+          ctx.drawImage(comp, 0, 0);
+        } else {
+          const t = Math.min(s.t0 + i * s.stepV + 0.5 / s.fps, duration - 0.5 / s.fps);
+          await seekTo(Math.max(0, t));
+          wctx.drawImage(video, 0, 0, W, H);
+          const img = wctx.getImageData(0, 0, W, H);
+          if (!bg) { bg = img; acc = new ImageData(new Uint8ClampedArray(img.data), W, H); }
+          else {
+            const a = acc.data, b = bg.data, f = img.data, th = s.th;
+            for (let p = 0; p < f.length; p += 4) {
+              const d = Math.max(Math.abs(f[p] - b[p]), Math.abs(f[p + 1] - b[p + 1]), Math.abs(f[p + 2] - b[p + 2]));
+              if (d > th) { a[p] = f[p]; a[p + 1] = f[p + 1]; a[p + 2] = f[p + 2]; }
+            }
           }
+          cctx.putImageData(acc, 0, 0);
+          if (s.mode === "strobe") ctx.drawImage(comp, 0, 0); else ctx.putImageData(img, 0, 0);
         }
-        cctx.putImageData(acc, 0, 0);
-        if (s.mode === "strobe") ctx.drawImage(comp, 0, 0); else ctx.putImageData(img, 0, 0);
         drawLabel(ctx, s, i);
         const dur = s.hold + (i === s.count - 1 ? s.lastHold : 0);
         if (writer.realtime) await new Promise((r) => setTimeout(r, dur * 1000)); else await writer.add(canvas, dur);
@@ -865,6 +1578,391 @@
     }, "image/png");
   });
 
+  /* ---------- 対象の追跡（③） ---------- */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const omode = () => (document.querySelector('input[name="omode"]:checked') || {}).value || "target";
+  const frameTime = (s, i) => Math.max(0, Math.min(s.t0 + i * s.stepV + 0.5 / s.fps, duration - 0.5 / s.fps));
+  async function grab(t, W, H) { await seekTo(t); wctx.drawImage(video, 0, 0, W, H); return wctx.getImageData(0, 0, W, H); }
+  function dims() {
+    const k = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+    return { W: Math.round(video.videoWidth * k / 2) * 2, H: Math.round(video.videoHeight * k / 2) * 2 };
+  }
+  const sigOf = (s, W, H) => [s.t0, s.stepV, s.count, s.fps, s.cap, W, H].join("|");
+  function trkOk(s) { if (!trk || !video.videoWidth) return false; const d = dims(); return trk.sig === sigOf(s, d.W, d.H); }
+  /* 背景：使う範囲から均等に取り出したコマの画素ごとの中央値 */
+  function medianOf(list, W, H) {
+    const n = list.length, out = new ImageData(W, H), o = out.data, a = new Uint8Array(n);
+    for (let p = 0; p < o.length; p += 4) {
+      for (let c = 0; c < 3; c++) {
+        for (let k = 0; k < n; k++) { const v = list[k][p + c]; let j = k; while (j > 0 && a[j - 1] > v) { a[j] = a[j - 1]; j--; } a[j] = v; }
+        o[p + c] = a[n >> 1];
+      }
+      o[p + 3] = 255;
+    }
+    return out;
+  }
+  async function ensureBg(s, W, H, prog) {
+    const key = [s.t0, s.t1, s.fps, W, H].join("|");
+    if (bgCache && bgCache.key === key) return bgCache;
+    work.width = W; work.height = H;
+    const all = s.count, ns = Math.min(11, Math.max(3, all)), list = [];
+    for (let j = 0; j < ns; j++) {
+      if (trkStopReq) throw new Error("中止しました");
+      const t = s.t0 + (s.t1 - s.t0) * (j + 0.5) / ns;
+      list.push((await grab(Math.min(t, duration - 0.5 / s.fps), W, H)).data);
+      if (prog) prog(j + 1, ns);
+    }
+    await sleep(20);
+    const data = medianOf(list, W, H); list.length = 0;
+    const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; canvas.getContext("2d").putImageData(data, 0, 0);
+    bgCache = { key, data, canvas };
+    return bgCache;
+  }
+  function toPatch(c) {
+    if (!c) return null;
+    const cv = document.createElement("canvas"); cv.width = c.w; cv.height = c.h;
+    cv.getContext("2d").putImageData(new ImageData(c.rgba, c.w, c.h), 0, 0);
+    return { x: c.x, y: c.y, canvas: cv };
+  }
+  function setupCanvas(c, W, H) { c.width = W; c.height = H; c.style.maxWidth = "min(100%, calc(64vh * " + (W / H).toFixed(4) + "))"; }
+  function setSt(id, text, cls) { const e = $(id); e.textContent = text; e.className = "status" + (cls ? " " + cls : ""); }
+
+  function schedulePick() { clearTimeout(pickTimer); pickTimer = setTimeout(refreshPick, 250); }
+  async function refreshPick() {
+    if (!duration || busy) return;
+    const s = settings();
+    if (!(s.count >= 1)) return;
+    pk = Math.max(0, Math.min(s.count - 1, pk));
+    const t = frameTime(s, pk);
+    $("pInfo").innerHTML = "選ぶコマ：" + (pk + 1) + " / " + s.count + "（<span class='q'>t</span> = " + fmt(pk * s.dt, 3) + " s）";
+    if (pick && Math.abs(pick.t - t) < 1e-6) { drawPick(); update(); return; }
+    if (pickBusy) { schedulePick(); return; }
+    pickBusy = true;
+    try {
+      const { W, H } = dims(); work.width = W; work.height = H;
+      const img = await grab(t, W, H);
+      pick = { t, k: pk, img, W, H };
+      if (target && Math.abs(target.t - t) > 1e-6) target = null;
+      setupCanvas(pickCv, W, H);
+      $("pickBox").classList.remove("hidden"); $("pickEmpty").classList.add("hidden");
+      drawPick();
+      if (!target) setSt("pickMsg", "対象をタップしてください（四角くドラッグして囲むこともできます）");
+    } finally { pickBusy = false; update(); }
+  }
+  function drawPick(img, box, lost, rect) {
+    if (!pick) return;
+    pctx.putImageData(img || pick.img, 0, 0);
+    const b = box !== undefined ? box : target && target.box;
+    const W = pickCv.width, H = pickCv.height, lw = Math.max(2, Math.min(W, H) * 0.005);
+    pctx.save();
+    if (b) {
+      pctx.lineWidth = lw * 2; pctx.strokeStyle = "rgba(255,255,255,0.9)";
+      pctx.strokeRect(b.cx - b.hw - lw, b.cy - b.hh - lw, 2 * (b.hw + lw), 2 * (b.hh + lw));
+      pctx.lineWidth = lw; pctx.strokeStyle = lost ? "#b4541f" : "#d97757"; if (lost) pctx.setLineDash([lw * 3, lw * 2]);
+      pctx.strokeRect(b.cx - b.hw - lw, b.cy - b.hh - lw, 2 * (b.hw + lw), 2 * (b.hh + lw));
+    }
+    if (rect) { pctx.setLineDash([lw * 3, lw * 2]); pctx.lineWidth = lw; pctx.strokeStyle = "#a8502f"; pctx.strokeRect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0); }
+    pctx.restore();
+  }
+  function onPick(p) {
+    if (lostWait) { const w = lostWait; lostWait = null; w({ x: p.x, y: p.y, box: p.box }); return; }
+    if (busy || !pick) return;
+    (async () => {
+      const s = settings();
+      busy = true; trkStopReq = false; update();
+      try {
+        let box = p.box;
+        if (!box) {
+          setSt("pickMsg", "対象の大きさを調べています", "live");
+          const bg = await ensureBg(s, pick.W, pick.H);
+          box = TRK.estimateBox(pick.img.data, bg.data.data, pick.W, pick.H, p.x, p.y, s.th);
+        }
+        target = { t: pick.t, box };
+        drawPick();
+        setSt("pickMsg", "対象を決めました（四角）。違うときは，もう一度タップするか囲み直します", "done");
+      } catch (e) { setSt("pickMsg", e.message || "うまく選べませんでした", "err"); }
+      finally { busy = false; update(); }
+    })();
+  }
+  function waitRepick(img, pr, i) {
+    return new Promise((ok) => {
+      pick.lostImg = img;
+      drawPick(img, pr, true);
+      setSt("pickMsg", "見失いました（" + (i + 1) + " コマ目）。このコマで物体の位置をタップすると，続きから追います", "err");
+      $("lostRow").classList.remove("hidden");
+      $("pickBox").scrollIntoView({ behavior: "smooth", block: "start" });
+      lostWait = ok;
+    });
+  }
+  async function runTrack() {
+    const s = settings();
+    if (s.count < 2 || busy) return;
+    if (!target || !pick || Math.abs(target.t - frameTime(s, pk)) > 1e-6) { setSt("pickMsg", "先に対象をタップしてください", "err"); schedulePick(); return; }
+    busy = true; trkStopReq = false; update(); video.pause(); tl.stop();
+    $("trkStop").disabled = false;
+    const { W, H } = dims();
+    work.width = W; work.height = H;
+    try {
+      const bgo = await ensureBg(s, W, H, (j, ns) => { $("trkBar").style.width = (j / ns * 20).toFixed(1) + "%"; setSt("trkStatus", "背景を求めています（" + j + " / " + ns + "）", "live"); });
+      const bg = bgo.data, tpat = [], track = [];
+      let st = null, quit = false;
+      for (let i = 0; i < s.count; i++) {
+        if (trkStopReq) throw new Error("中止しました");
+        let pos = null, img = null;
+        if (i >= pk && !quit) {
+          img = await grab(frameTime(s, i), W, H);
+          if (i === pk) { st = TRK.create(img.data, W, H, target.box, i); pos = { x: target.box.cx, y: target.box.cy }; }
+          else {
+            const r = TRK.next(st, img.data, i);
+            if (!r.lost) pos = { x: r.x, y: r.y };
+            else {
+              const a = await waitRepick(img, { cx: r.x, cy: r.y, hw: st.hw * st.f, hh: st.hh * st.f }, i);
+              $("lostRow").classList.add("hidden");
+              if (trkStopReq) throw new Error("中止しました");
+              if (a.quit) quit = true;
+              else if (!a.skip) { const q = TRK.reinit(st, img.data, i, a.x, a.y, a.box || undefined); pos = { x: q.x, y: q.y }; }
+              setSt("pickMsg", "続きを追っています", "live");
+            }
+          }
+        }
+        track.push(pos);
+        tpat.push(pos ? toPatch(TRK.cutout(img.data, bg.data, W, H, pos.x, pos.y, st.hw * st.f, st.hh * st.f, s.th, st.hist)) : null);
+        $("trkBar").style.width = (20 + (i + 1) / s.count * 80).toFixed(1) + "%";
+        setSt("trkStatus", "追っています（" + (i + 1) + " / " + s.count + "）", "live");
+      }
+      trk = { sig: sigOf(s, W, H), W, H, bg: bgo.canvas, tpat, track, tsz: { hw: st.hw * st.f, hh: st.hh * st.f, hist: st.hist }, s };
+      ruler = ruler && mCanvas.width === W ? ruler : { a: { x: W * 0.3, y: H * 0.9 }, b: { x: W * 0.7, y: H * 0.9 } };
+      drawPick();
+      const n = track.filter(Boolean).length;
+      setSt("pickMsg", "追い終わりました", "done");
+      setSt("trkStatus", "できました（" + n + " / " + s.count + " コマで対象の位置が決まりました）", "done");
+      showMeasure(true);
+    } catch (e) {
+      setSt("trkStatus", e.message || "うまく追えませんでした", "err");
+    } finally {
+      busy = false; lostWait = null; $("lostRow").classList.add("hidden"); $("trkStop").disabled = true; update();
+    }
+  }
+  /* 点を動かしたら，そのコマの切り抜きも合わせ直す */
+  async function recut(i) {
+    if (!trk || busy || !trk.track[i] || !bgCache || bgCache.canvas.width !== trk.W) return;
+    busy = true;
+    try {
+      work.width = trk.W; work.height = trk.H;
+      const img = await grab(frameTime(trk.s, i), trk.W, trk.H), p = trk.track[i];
+      trk.tpat[i] = toPatch(TRK.cutout(img.data, bgCache.data.data, trk.W, trk.H, p.x, p.y, trk.tsz.hw, trk.tsz.hh, trk.s.th, trk.tsz.hist));
+      drawMeasure();
+    } finally { busy = false; update(); }
+  }
+
+  /* ---------- 位置を測る（⑤） ---------- */
+  const tool = () => (document.querySelector('input[name="tool"]:checked') || {}).value || "ruler";
+  const axisMode = () => (document.querySelector('input[name="axis"]:checked') || {}).value || "auto";
+  const scaleM = () => { const L = parseFloat($("rulerIn").value); if (!(L > 0) || !ruler) return null; const d = Math.hypot(ruler.b.x - ruler.a.x, ruler.b.y - ruler.a.y); return d > 1 ? L / d : null; };
+  function showMeasure(fresh) {
+    const on = !!trk;
+    $("mBox").classList.toggle("hidden", !on); $("mEmpty").classList.toggle("hidden", on);
+    if (!on) return;
+    if (fresh) setupCanvas(mCanvas, trk.W, trk.H);
+    drawMeasure(); regenRows();
+  }
+  function drawMeasure() {
+    if (!trk) return;
+    const g = mctx, W = trk.W, H = trk.H;
+    g.drawImage(trk.bg, 0, 0);
+    trk.tpat.forEach((p) => { if (p) g.drawImage(p.canvas, p.x, p.y); });
+    const r = Math.max(5, Math.min(W, H) * 0.009), fs = Math.max(12, Math.round(Math.min(W, H) * 0.026));
+    const pts = trk.track.map((p, i) => (p ? { x: p.x, y: p.y, i } : null)).filter(Boolean);
+    g.save();
+    if (pts.length > 1) { g.strokeStyle = "rgba(217,119,87,0.85)"; g.lineWidth = Math.max(2, r * 0.35); g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke(); }
+    pts.forEach((p, k) => {
+      g.fillStyle = "#d97757"; g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, r * 0.35);
+      g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.font = "700 " + fs + "px 'Hiragino Sans', sans-serif"; g.textAlign = "center"; g.textBaseline = "bottom";
+      g.lineWidth = 4; g.strokeStyle = "rgba(255,255,255,0.9)"; g.strokeText(String(k + 1), p.x, p.y - r - 2); g.fillStyle = "#7a3a20"; g.fillText(String(k + 1), p.x, p.y - r - 2);
+    });
+    if (ruler) {
+      const rr = Math.max(7, Math.min(W, H) * 0.013);
+      g.strokeStyle = "#e0a020"; g.lineWidth = Math.max(2, rr * 0.35); g.setLineDash(tool() === "ruler" ? [] : [rr, rr * 0.7]);
+      g.beginPath(); g.moveTo(ruler.a.x, ruler.a.y); g.lineTo(ruler.b.x, ruler.b.y); g.stroke(); g.setLineDash([]);
+      for (const q of [ruler.a, ruler.b]) { g.fillStyle = "#f2c94c"; g.strokeStyle = "#8a5a00"; g.lineWidth = 2; g.beginPath(); g.rect(q.x - rr, q.y - rr, 2 * rr, 2 * rr); g.fill(); g.stroke(); }
+      const L = parseFloat($("rulerIn").value), txt = L > 0 ? "ものさし " + L + " m" : "ものさし（長さを入れる）";
+      g.font = fs + "px 'Hiragino Sans', sans-serif"; g.textAlign = "center"; g.textBaseline = "bottom";
+      const tx = (ruler.a.x + ruler.b.x) / 2, ty = Math.min(ruler.a.y, ruler.b.y) - rr - 4;
+      g.lineWidth = 4; g.strokeStyle = "rgba(255,255,255,0.9)"; g.strokeText(txt, tx, ty); g.fillStyle = "#6b4500"; g.fillText(txt, tx, ty);
+    }
+    g.restore();
+  }
+  /* 追った位置から表をつくり直す */
+  function regenRows() {
+    if (!trk) return;
+    const k = scaleM(), i0 = trk.track.findIndex(Boolean);
+    const pr = TRK.project(trk.track, axisMode(), k || 1);
+    rows = [];
+    trk.track.forEach((p, i) => { if (p) rows.push({ t: fmt((i - i0) * trk.s.dt, 3), x: fmt(pr.xs[i], k ? 4 : 1) }); });
+    renderTable(); compute();
+  }
+  function unitX() { return scaleM() ? "m" : "画素"; }
+  function renderTable() {
+    const u = unitX();
+    let h = "<thead><tr><th class='rn'></th><th><span class='q'>t</span> [s]</th><th><span class='q'>x</span> [" + u + "]</th><th><span class='q'>v</span> [" + u + "/s]</th></tr></thead><tbody>";
+    rows.forEach((r, i) => {
+      h += "<tr><td class='rn'>" + (i + 1) + "</td><td><input type='text' inputmode='decimal' data-r='" + i + "' data-c='t' value='" + r.t + "' aria-label='" + (i + 1) + " 行目の t'></td>"
+        + "<td><input type='text' inputmode='decimal' data-r='" + i + "' data-c='x' value='" + r.x + "' aria-label='" + (i + 1) + " 行目の x'></td><td class='ro' id='v" + i + "'></td></tr>";
+    });
+    $("xtTable").innerHTML = h + "</tbody>";
+  }
+  function series() {
+    const ts = rows.map((r) => parseFloat(r.t)), xs = rows.map((r) => parseFloat(r.x));
+    return { ts, xs, vs: TRK.velocities(ts, xs) };
+  }
+  function compute() {
+    const { ts, xs, vs } = series(), u = unitX(), k = scaleM();
+    rows.forEach((_, i) => { const c = $("v" + i); if (c) c.textContent = ""; });
+    vs.forEach((q) => { const c = $("v" + q.i1); if (c) c.textContent = fmt(q.v, k ? 3 : 1); });
+    const f = TRK.fit(vs.map((q) => q.t), vs.map((q) => q.v));
+    setStat("sA", f ? fmt(f.a, k ? 2 : 0) : "—", u + "/s²");
+    setStat("sV0", f ? fmt(f.b, k ? 3 : 1) : "—", u + "/s");
+    setStat("sN", xs.filter(Number.isFinite).length, "点");
+    $("sScale").textContent = k ? "1 画素 = " + (k * 1000).toFixed(3) + " mm" : "ものさしの長さを入れてください";
+    plot($("xtChart"), ts.map((t, i) => ({ x: t, y: xs[i] })), null, "x", u);
+    plot($("vtChart"), vs.map((q) => ({ x: q.t, y: q.v })), f, "v", u + "/s");
+  }
+  function niceStep(span) { const raw = span / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+  function plot(c, pts, line, sym, unit) {
+    const dpr = window.devicePixelRatio || 1, cw = c.clientWidth || 400, ch = c.clientHeight || 260;
+    c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, cw, ch);
+    const ok = pts.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    const L = 62, R = 14, T = 28, B = 40, pw = cw - L - R, ph = ch - T - B;
+    let xmax = Math.max(1e-9, ...ok.map((p) => p.x)) * 1.05, ymin = Math.min(0, ...ok.map((p) => p.y)), ymax = Math.max(1e-9, ...ok.map((p) => p.y));
+    if (ymax - ymin < 1e-9) ymax = ymin + 1;
+    const xs = niceStep(xmax), ys = niceStep(ymax - ymin);
+    xmax = Math.ceil(xmax / xs) * xs; ymin = Math.floor(ymin / ys) * ys; ymax = Math.ceil(ymax * 1.04 / ys) * ys;
+    const X = (v) => L + v / xmax * pw, Y = (v) => T + ph - (v - ymin) / (ymax - ymin) * ph;
+    g.font = "12px 'Hiragino Sans', sans-serif"; g.fillStyle = "#73726c"; g.strokeStyle = "#e8e6dc"; g.lineWidth = 1;
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (let v = ymin; v <= ymax + ys * 1e-6; v += ys) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + pw, Y(v)); g.stroke(); g.fillText(String(parseFloat(v.toFixed(6))), L - 6, Y(v)); }
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (let v = 0; v <= xmax + xs * 1e-6; v += xs) { g.beginPath(); g.moveTo(X(v), T); g.lineTo(X(v), T + ph); g.stroke(); g.fillText(String(parseFloat(v.toFixed(6))), X(v), T + ph + 5); }
+    g.strokeStyle = "#3d3d3a"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(L, T); g.lineTo(L, T + ph); g.lineTo(L + pw, T + ph); g.stroke();
+    if (ymin < 0) { g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(L + pw, Y(0)); g.stroke(); }
+    if (line && ok.length >= 2) {
+      g.strokeStyle = "#3b6fb6"; g.lineWidth = 1.6; g.setLineDash([6, 4]);
+      g.beginPath(); g.moveTo(X(0), Y(line.b)); g.lineTo(X(xmax), Y(line.a * xmax + line.b)); g.stroke(); g.setLineDash([]);
+    }
+    ok.forEach((p) => { g.fillStyle = "#d97757"; g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.beginPath(); g.arc(X(p.x), Y(p.y), 4.5, 0, Math.PI * 2); g.fill(); g.stroke(); });
+    if (!ok.length) { g.fillStyle = "#73726c"; g.textBaseline = "middle"; g.fillText("値が2つ以上あると，グラフが出ます", L + pw / 2, T + ph / 2); }
+    // 軸の見出し（記号は Times の斜体，単位は立体）
+    const label = (parts, x, y, align) => {
+      let w = 0; parts.forEach(([t, it]) => { g.font = it ? "italic 16px 'Times New Roman', Times, serif" : "13px 'Hiragino Sans', sans-serif"; w += g.measureText(t).width; });
+      let xx = align === "right" ? x - w : x; g.textAlign = "left"; g.fillStyle = "#3d3d3a";
+      parts.forEach(([t, it]) => { g.font = it ? "italic 16px 'Times New Roman', Times, serif" : "13px 'Hiragino Sans', sans-serif"; g.fillText(t, xx, y); xx += g.measureText(t).width; });
+    };
+    g.textBaseline = "alphabetic";
+    label([["t", true], [" [s]", false]], L + pw, ch - 4, "right");
+    label([[sym, true], [" [" + unit + "]", false]], 6, 17, "left");
+  }
+  function tsv() {
+    const u = unitX(), { vs } = series(), vAt = {};
+    vs.forEach((q) => { vAt[q.i1] = q; });
+    const out = [["t [s]", "x [" + u + "]", "区間の中央の t [s]", "v [" + u + "/s]"].join("\t")];
+    rows.forEach((r, i) => out.push([r.t, r.x, vAt[i] ? fmt(vAt[i].t, 4) : "", vAt[i] ? fmt(vAt[i].v, 4) : ""].join("\t")));
+    return out.join("\n");
+  }
+  function mPoint(e) { const r = mCanvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * mCanvas.width / r.width, y: (e.clientY - r.top) * mCanvas.height / r.height, k: mCanvas.width / r.width }; }
+  function mDown(e) {
+    if (!trk || tool() === "none") return;
+    const p = mPoint(e), hit = 26 * p.k;
+    let best = null, bd = hit;
+    if (tool() === "ruler" && ruler) for (const key of ["a", "b"]) { const d = Math.hypot(ruler[key].x - p.x, ruler[key].y - p.y); if (d < bd) { bd = d; best = { kind: "ruler", key }; } }
+    if (tool() === "mark") trk.track.forEach((q, i) => { if (!q) return; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = { kind: "mark", i }; } });
+    if (!best && tool() === "ruler") { ruler = { a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y } }; best = { kind: "ruler", key: "b" }; }
+    mDrag = best;
+    if (mDrag) { e.preventDefault(); try { mCanvas.setPointerCapture(e.pointerId); } catch (er) {} drawMeasure(); }
+  }
+  function mMove(e) {
+    if (!mDrag) return;
+    const p = mPoint(e), x = Math.max(0, Math.min(trk.W, p.x)), y = Math.max(0, Math.min(trk.H, p.y));
+    if (mDrag.kind === "mark") { trk.track[mDrag.i] = { x, y }; } else { ruler[mDrag.key].x = x; ruler[mDrag.key].y = y; }
+    drawMeasure(); regenRows();
+  }
+  function mUp() { const d = mDrag; mDrag = null; if (d && d.kind === "mark") recut(d.i); }
+  function tableEvents() {
+    const tb = $("xtTable");
+    tb.addEventListener("input", (e) => { const t = e.target; if (!t.dataset || t.dataset.r == null) return; rows[+t.dataset.r][t.dataset.c] = t.value; compute(); });
+    tb.addEventListener("keydown", (e) => {
+      const t = e.target; if (e.key !== "Enter" || t.dataset.r == null) return;
+      e.preventDefault();
+      const r = +t.dataset.r + (e.shiftKey ? -1 : 1), c = t.dataset.c;
+      if (r < 0) return;
+      if (r >= rows.length) { rows.push({ t: "", x: "" }); renderTable(); compute(); }
+      const n = tb.querySelector("input[data-r='" + r + "'][data-c='" + c + "']"); if (n) { n.focus(); n.select(); }
+    });
+    tb.addEventListener("paste", (e) => {
+      const t = e.target; if (t.dataset.r == null) return;
+      const text = (e.clipboardData || window.clipboardData).getData("text");
+      if (!/[\t\n]/.test(text)) return;
+      e.preventDefault();
+      const lines = text.replace(/\r/g, "").split("\n").filter((l, i, a) => l.length || i < a.length - 1);
+      const r0 = +t.dataset.r, c0 = t.dataset.c === "t" ? 0 : 1;
+      lines.forEach((l, j) => {
+        const cells = l.split("\t");
+        while (rows.length <= r0 + j) rows.push({ t: "", x: "" });
+        cells.forEach((v, q) => { const c = c0 + q; if (c === 0) rows[r0 + j].t = v.trim(); else if (c === 1) rows[r0 + j].x = v.trim(); });
+      });
+      renderTable(); compute();
+    });
+  }
+
+  function initTrack() {
+    tl = makeTimeline($("tl"), {
+      video, kid: false,
+      words: { from: "✓ ここから", to: "✓ ここまで", flag0: "はじめの旗（タップでそのコマへ）", flag1: "おわりの旗（タップでそのコマへ）", play: "▶ 範囲を再生", stop: "■ 止める", back: "約0.5秒もどる", back1: "1コマもどる", fwd1: "1コマ進む", fwd: "約0.5秒進む", sec: " s" },
+      fps: () => parseFloat($("fpsIn").value) || 30,
+      busy: () => busy,
+      info: rangeInfo,
+      onChange: (r) => { $("t0In").value = fmt(r.t0, 3); $("t1In").value = fmt(r.t1, 3); update(); schedulePick(); },
+    });
+    tl.load(0);
+    ["t0In", "t1In"].forEach((id) => $(id).addEventListener("change", () => { tl.setRange(parseFloat($("t0In").value), parseFloat($("t1In").value)); const r = tl.range(); $("t0In").value = fmt(r.t0, 3); $("t1In").value = fmt(r.t1, 3); update(); schedulePick(); }));
+    ["fpsIn", "capIn", "nIn", "dtIn"].forEach((id) => $(id).addEventListener("change", schedulePick));
+    TRK.attachPicker(pickCv, {
+      allowBox: true,
+      enabled: () => !!pick && (!busy || !!lostWait),
+      onDrag: (rc) => drawPick(lostWait ? pick.lostImg : null, lostWait ? null : undefined, false, rc),
+      onPick,
+    });
+    $("pPrev").addEventListener("click", () => { if (busy) return; pk = Math.max(0, pk - 1); refreshPick(); });
+    $("pNext").addEventListener("click", () => { if (busy) return; pk += 1; refreshPick(); });
+    $("skipBtn").addEventListener("click", () => { if (lostWait) { const w = lostWait; lostWait = null; w({ skip: true }); } });
+    $("quitBtn").addEventListener("click", () => { if (lostWait) { const w = lostWait; lostWait = null; w({ quit: true }); } });
+    $("trkBtn").addEventListener("click", runTrack);
+    $("trkStop").addEventListener("click", () => { trkStopReq = true; if (lostWait) { const w = lostWait; lostWait = null; w({ quit: true }); } });
+    document.querySelectorAll('input[name="omode"]').forEach((r) => r.addEventListener("change", update));
+    document.querySelectorAll('input[name="tool"]').forEach((r) => r.addEventListener("change", drawMeasure));
+    document.querySelectorAll('input[name="axis"]').forEach((r) => r.addEventListener("change", regenRows));
+    $("rulerIn").addEventListener("input", () => { drawMeasure(); regenRows(); });
+    mCanvas.addEventListener("pointerdown", mDown);
+    mCanvas.addEventListener("pointermove", mMove);
+    mCanvas.addEventListener("pointerup", mUp);
+    mCanvas.addEventListener("pointercancel", mUp);
+    tableEvents();
+    $("rowAdd").addEventListener("click", () => { rows.push({ t: "", x: "" }); renderTable(); compute(); });
+    $("reGen").addEventListener("click", regenRows);
+    $("tsvBtn").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(tsv()); $("copyMsg").textContent = "コピーしました。Excel・Numbers・スプレッドシートに貼り付けられます。"; }
+      catch (e) { $("copyMsg").textContent = "コピーできませんでした（ブラウザの設定を確かめてください）。"; }
+    });
+    $("mPngBtn").addEventListener("click", () => {
+      if (!trk) return;
+      mCanvas.toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (srcFile && srcFile.name ? srcFile.name.replace(/\.[^.]+$/, "") : "video") + "_追跡_" + fmt(trk.s.dt, 3) + "s間隔.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, "image/png");
+    });
+    window.addEventListener("resize", () => { if (trk) compute(); });
+    update();
+  }
+
+  initTrack();
   initCam();
 })();
 </script>
