@@ -215,7 +215,8 @@
       <canvas class="graph" id="wave" aria-label="いまの 音の ふるえの グラフ"></canvas>
       <p class="graph-note">線が ぎざぎざに なったら，ふるえて いる しるし。音が 止まると，線は まっすぐに なるよ。</p>
       <div class="btn-row" style="margin-top:10px">
-        <button class="btn small" id="zoomBtn" type="button" aria-pressed="false">＋ 線を 大きく 見る</button>
+        <button class="btn small" data-ystep="-1" type="button">− 小さく 見る</button>
+        <button class="btn small" data-ystep="1" type="button">＋ 大きく 見る</button>
       </div>
 
       <div class="meter-box">
@@ -244,6 +245,10 @@
     <!-- 4 くらべる -->
     <section class="card" id="step4">
       <div class="step-head"><span class="num" style="--c:#f2b8b0">4</span><h2>のこした 音を くらべよう</h2></div>
+      <div class="btn-row" style="margin-bottom:10px">
+        <button class="btn small" data-ystep="-1" type="button">− 小さく 見る</button>
+        <button class="btn small" data-ystep="1" type="button">＋ 大きく 見る</button>
+      </div>
       <canvas class="graph tall" id="saved" aria-label="のこした 音を 重ねた グラフ"></canvas>
       <div class="legend" id="savedLegend"></div>
       <p class="ask">大きい 音と 小さい 音では，山の 高さは どう ちがうかな？</p>
@@ -646,7 +651,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   const LEVEL_N = 2048;           // 音の大きさメーターに使う長さ
   const LIVE_MS = 20;             // ②のグラフの横のはば [ms]
   const NOPITCH_MS = 20;          // 高さが分からない音だけのときの③④の横のはば [ms]
-  const Y_NORMAL = 50, Y_ZOOM = 12;
+  const Y_CHOICES = [100, 50, 20, 10, 5, 2, 1];   // 縦の 目もり（マイクの 最大を 100）。全グラフ 共通
   const EST_EVERY = 4;
   const METER_FLOOR_DB = -70;
   const CAP_OPT = { riseDb: 10, endDb: 4, maxMs: 2000, skipMs: 50 };
@@ -674,7 +679,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   // ---------- 状態 ----------
   let actx = null, stream = null, srcNode = null, analyser = null, buf = null, sr = 48000;
   let running = false, rafId = 0, frame = 0;
-  let zoom = false;
+  let yIdx = 2;   // 初期 ±20：たいこ・わゴム・声を マイクの 近くで 出す くらい
   let liveSeg = null, freqHist = [], freqNow = null, lastEstOk = 0;
   let catcher = null, capt = null, captSeq = -1, captSaved = false, capPhase = "", lastSounding = null;
   let saved = [], savedId = 0, colorIdx = 0, nameNo = 0;
@@ -931,7 +936,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   function draw() {
     plot(canvas, {
       series: liveSeg ? [{ seg: liveSeg, color: COLORS.live, width: 2.5 }] : [],
-      span: LIVE_MS, yr: zoom ? Y_ZOOM : Y_NORMAL, band: liveSeg && liveSeg.band, axes: true,
+      span: LIVE_MS, yr: Y_CHOICES[yIdx], band: liveSeg && liveSeg.band, axes: true,
       empty: running ? "" : "まだ 線は 出て いないよ",
     });
   }
@@ -973,13 +978,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     saveBtn.textContent = full ? `もう いっぱい（${MAX_SAVED}こ まで）` : capt && captSaved ? "✓ のこしたよ" : "＋ この 音を のこす";
   }
 
-  // とらえた音：④と同じ縦の大きさで出す（大きい音は高い山，小さい音は低い山）
+  // とらえた音：②・④と同じ縦の目もりで出す（大きい音は高い山，小さい音は低い山。自動で拡大しない）
   function drawCapture() {
     if (!capt) { plot(capCanvas, { series: [], span: 1, yr: 1, empty: "" }); emptyText(capCanvas, "音を 出すと，ここに うつるよ"); return; }
     const span = spanOf([capt]);
-    const lim = Math.min(capt.data.length, Math.ceil(segIndex(capt, span)) + 2);
-    const a = Sig.amplitude(capt.data, 0, lim) * 100;
-    const yr = niceCeil(Math.max(0.5, a, ...saved.map(w => w.amp)) * 1.15);
+    const yr = Y_CHOICES[yIdx];
     let band = null;
     if (capt.freq > 0) band = [0, segTime(capt, Sig.nextRise(capt.data, segIndex(capt, 0), capt.period))];
     plot(capCanvas, { series: [{ seg: capt, color: COLORS.live, width: 2.5 }], span, yr, band });
@@ -1014,10 +1017,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
 
   function renderSaved() {
     const list = $("savedList");
-    const amax = saved.length ? Math.max(...saved.map(w => w.amp)) : 0;
+    const yr = Y_CHOICES[yIdx];   // 棒の 長さも グラフの 目もりに そろえる（グラフの 上の 端＝100%）
     if (!saved.length) list.innerHTML = '<li class="empty">まだ ないよ。③で 「この 音を のこす」を おしてね。</li>';
     else list.innerHTML = saved.map(w => {
-      const pct = amax > 0 ? Math.max(3, Math.round(w.amp / amax * 100)) : 0;
+      const pct = Math.min(100, Math.max(3, Math.round(w.amp / yr * 100)));
       return `<li data-id="${w.id}" class="${w.show ? "" : "off"}" style="--c:${w.color}">` +
         `<button class="vis" type="button" data-act="toggle" aria-pressed="${w.show}" aria-label="${escHtml(w.name)} を${w.show ? "かくす" : "見せる"}">${w.show ? "✓" : ""}</button>` +
         `<input class="name" type="text" value="${escHtml(w.name)}" aria-label="名前" maxlength="12">` +
@@ -1037,8 +1040,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   function drawSaved() {
     const vis = saved.filter(w => w.show);
     const span = spanOf(vis);
-    const A = vis.length ? Math.max(...vis.map(w => w.amp)) : 50;
-    const yr = niceCeil(Math.max(0.5, A * 1.15));      // 生データのまま（規格化しない）
+    const yr = Y_CHOICES[yIdx];      // 生データのまま（規格化しない・自動で拡大しない）
     plot(savedCanvas, {
       series: vis.map(w => ({ seg: w, color: w.color, width: 2.5 })), span, yr, axes: true,
       empty: vis.length ? "" : saved.length ? "ぜんぶ かくして いるよ" : "のこした 音が ここに 重なるよ",
@@ -1099,13 +1101,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   function wire() {
     startBtn.addEventListener("click", startMic);
     endBtn.addEventListener("click", stopMic);
-    $("zoomBtn").addEventListener("click", () => {
-      zoom = !zoom;
-      $("zoomBtn").classList.toggle("on", zoom);
-      $("zoomBtn").setAttribute("aria-pressed", String(zoom));
-      $("zoomBtn").textContent = zoom ? "− もとの 大きさに もどす" : "＋ 線を 大きく 見る";
-      draw();
-    });
+    document.querySelectorAll("[data-ystep]").forEach(b => b.addEventListener("click", () => setYIdx(yIdx + Number(b.dataset.ystep))));
     saveBtn.addEventListener("click", saveCurrent);
     $("clearAll").addEventListener("click", () => {
       if (!saved.length || !window.confirm("のこした 音を ぜんぶ けしても いいですか？")) return;
@@ -1154,8 +1150,18 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   }
 
   // ---------- 初期化（上で定義したものだけを使う） ----------
+  function setYIdx(i) {
+    yIdx = Math.max(0, Math.min(Y_CHOICES.length - 1, i));
+    document.querySelectorAll("[data-ystep]").forEach(b => {
+      b.disabled = b.dataset.ystep === "-1" ? yIdx === 0 : yIdx === Y_CHOICES.length - 1;
+    });
+    renderSaved();
+    drawAll();
+  }
+
   function init() {
     wire();
+    setYIdx(yIdx);
     renderSaved();
     updateCapture();
     drawAll();

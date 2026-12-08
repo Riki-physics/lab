@@ -332,13 +332,13 @@
           <div class="seg" role="radiogroup" aria-label="時間のはば" id="winSeg"></div>
         </div>
         <div class="ctrl">
-          <span class="lbl">たての目もり</span>
-          <button class="btn sm" id="yOut" type="button" aria-label="小さく見る">−</button>
-          <span class="val" id="yVal">±50</span>
-          <button class="btn sm" id="yIn" type="button" aria-label="大きく見る">＋</button>
+          <span class="lbl">波形の表示</span>
+          <button class="btn sm" data-ystep="-1" type="button">− 小さく表示</button>
+          <span class="val" data-yval>±20</span>
+          <button class="btn sm" data-ystep="1" type="button">＋ 大きく表示</button>
         </div>
       </div>
-      <p class="note">縦は振動の大きさ（マイクの最大を 100 とした相対値），横は時間 <span class="q">t</span> [ms]（1 ms ＝ 1000 分の 1 秒）。</p>
+      <p class="note">縦は振動の大きさ（マイクの最大を 100 とした値。グラフに合わせて自動で拡大・縮小はしません），横は時間 <span class="q">t</span> [ms]（1 ms ＝ 1000 分の 1 秒）。</p>
 
       <div class="cursor-panel jh hidden" id="cursorPanel">
         <p class="note" style="margin:0 0 10px;color:var(--ink-2)"><span>縦線 1・2 を指でドラッグして山の頂上に合わせ，時間 Δ<span class="q">t</span> をはかります。山をタップすると印がつき，Δ<span class="q">t</span> の間の振動の回数 <span class="q">n</span> を数えます（1 の上の山は数えないので灰色の印になります）。</span></p>
@@ -384,9 +384,17 @@
         <button class="btn accent big" id="saveBtn" type="button" disabled>＋ この音を保存</button>
       </div>
 
-      <div class="chart-box" style="margin-top:12px"><canvas class="chart" id="saved" aria-label="保存した音を重ねたグラフ"></canvas></div>
+      <div class="ctrl-row">
+        <div class="ctrl">
+          <span class="lbl">波形の表示</span>
+          <button class="btn sm" data-ystep="-1" type="button">− 小さく表示</button>
+          <span class="val" data-yval>±20</span>
+          <button class="btn sm" data-ystep="1" type="button">＋ 大きく表示</button>
+        </div>
+      </div>
+      <div class="chart-box" style="margin-top:8px"><canvas class="chart" id="saved" aria-label="保存した音を重ねたグラフ"></canvas></div>
       <div class="legend" id="savedLegend"></div>
-      <p class="note" id="savedNote">横のはばは，表示している波形のうち周期がいちばん長い音の 3 周期ぶんに自動でそろいます。どの波形も，下から上へ 0 を横切る点を <span class="q">t</span> = 0 にそろえています。縦は振幅（相対値）のままです。</p>
+      <p class="note" id="savedNote">横のはばは，表示している波形のうち周期がいちばん長い音の 3 周期ぶんに自動でそろいます。どの波形も，下から上へ 0 を横切る点を <span class="q">t</span> = 0 にそろえています。縦の目もりは②と共通で，音の大きさ（マイクの最大を 100 とした値）をそのまま比べられます。</p>
 
       <div class="table-wrap" style="margin-top:12px">
         <table class="data saved-table">
@@ -1275,7 +1283,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   const LEVEL_N = 2048;           // 音の大きさメーターに使う長さ（約 43 ms）
   const MAX_WIN_MS = 50;          // 保存・ホールドする波形の長さ
   const WIN_CHOICES = [5, 10, 20, 50];
-  const Y_CHOICES = [100, 50, 20, 10, 5, 2];
+  const Y_CHOICES = [100, 50, 20, 10, 5, 2, 1];   // 縦の目もり（マイクの最大を 100）。全グラフ共通
   const EST_EVERY = 4;            // 何フレームごとに振動数を推定するか
   const METER_FLOOR_DB = -70;
   const CAP_OPT = { riseDb: 10, endDb: 4, maxMs: 2000, skipMs: 50 };  // 音の自動検出（Sig.createCatcher）
@@ -1305,7 +1313,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   // ---------- 状態 ----------
   let actx = null, stream = null, srcNode = null, analyser = null, buf = null, sr = 48000;
   let running = false, rafId = 0, frame = 0;
-  let winMs = 20, yIdx = 1;
+  let winMs = 20, yIdx = 2;   // 初期 ±20：ふつうの声・楽器・音叉をマイクの近くで鳴らす程度
   let liveSeg = null, held = null;
   let freqHist = [], freqNow = null, ampNow = 0, lastEstOk = 0;
   let meterPeak = 0, meterPeakT = 0;
@@ -1787,7 +1795,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     }
     const T = 1000 / capt.freq, span = 3 * T;
     const lim = Math.min(capt.data.length, Math.ceil(segIndex(capt, span)) + 2);
-    const a = Math.max(1e-9, Sig.amplitude(capt.data, 0, lim));
+    const a = Y_CHOICES[yIdx] / 100;   // ②・保存グラフと同じ縦の目もり（自動で拡大しない）
     const pad = 8, X = t => pad + t / span * (W - 2 * pad), Y = v => H / 2 - v / a * (H / 2 - 12);
     const t1 = segTime(capt, Sig.nextRise(capt.data, segIndex(capt, 0), capt.period));
     ctx.fillStyle = COLORS.band;
@@ -1796,10 +1804,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     [X(0), X(t1)].forEach(x => { ctx.beginPath(); ctx.moveTo(x, 4); ctx.lineTo(x, H - 4); ctx.stroke(); });
     ctx.strokeStyle = "#d6d3c7"; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(pad, H / 2); ctx.lineTo(W - pad, H / 2); ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 4, W, H - 8); ctx.clip();
     ctx.strokeStyle = COLORS.live; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
     ctx.beginPath();
     for (let k = 0; k < lim; k++) { const x = X(segTime(capt, k)), v = Y(capt.data[k]); k ? ctx.lineTo(x, v) : ctx.moveTo(x, v); }
     ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = "#a8502f"; ctx.font = `600 12px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.fillText("1 周期", (X(0) + X(t1)) / 2, 6);
   }
@@ -1874,8 +1885,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
       for (let k = 0; k < lim; k++) pts.push({ x: segTime(w, k), y: w.data[k] * 100 });
       return { pts, color: w.color, width: 2 };
     });
-    const A = vis.length ? Math.max(...vis.map(w => w.amp)) : 50;
-    const yr = niceCeil(Math.max(0.5, A * 1.15));   // 目もりの端が切りのよい数になるように
+    const yr = Y_CHOICES[yIdx];   // ②と同じ縦の目もり（音の大きさをそのまま比べる）
     const g = Lab.drawPlot(savedCanvas, {
       series,
       xRange: [0, span],
@@ -1993,18 +2003,18 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
 
   function setYIdx(i) {
     yIdx = Math.max(0, Math.min(Y_CHOICES.length - 1, i));
-    $("yVal").textContent = "±" + Y_CHOICES[yIdx];
-    $("yOut").disabled = yIdx === 0;
-    $("yIn").disabled = yIdx === Y_CHOICES.length - 1;
-    draw();
+    document.querySelectorAll("[data-yval]").forEach(el => { el.textContent = "±" + Y_CHOICES[yIdx]; });
+    document.querySelectorAll("[data-ystep]").forEach(b => {
+      b.disabled = b.dataset.ystep === "-1" ? yIdx === 0 : yIdx === Y_CHOICES.length - 1;
+    });
+    drawAll();
   }
 
   function wire() {
     startBtn.addEventListener("click", startMic);
     endBtn.addEventListener("click", stopMic);
     holdBtn.addEventListener("click", () => (held ? release() : doHold()));
-    $("yOut").addEventListener("click", () => setYIdx(yIdx - 1));
-    $("yIn").addEventListener("click", () => setYIdx(yIdx + 1));
+    document.querySelectorAll("[data-ystep]").forEach(b => b.addEventListener("click", () => setYIdx(yIdx + Number(b.dataset.ystep))));
     $("nMinus").addEventListener("click", () => setN(nWaves - 1));
     $("nPlus").addEventListener("click", () => setN(nWaves + 1));
     nInput.addEventListener("change", () => setN(nInput.value));
