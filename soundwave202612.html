@@ -448,26 +448,6 @@
       <p class="note">「大」と「小」で振幅が約 5 倍，×2 で振動数が 2 倍（1 オクターブ上）。鳴らしたまま音名を押しかえると，その音を新しくとらえます。鳴らないときはマナーモードを解除してください。</p>
     </section>
 
-    <section class="card">
-      <details class="more hint">
-        <summary><span class="step" style="font-family:var(--serif);font-size:.82rem;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 10px">先生へ</span>授業での使い方</summary>
-        <p class="note" style="margin:0 0 12px"><a href="soundwave_es202612.html">小学生向け（小学 3 年）</a>　<a href="soundwave_jh202612.html">中学生向け（中学 1 年）</a></p>
-        <h3>中学 1 年「音の性質」</h3>
-        <ul>
-          <li>モノコード：弦を短く・強く張る・細くすると振動数が大きく（高い音），強くはじくと振幅が大きく（大きい音）なる。</li>
-          <li>音叉やこのページの発振器は波形がきれいで分かりやすい。ドレミファソラシドを順に鳴らして 1 音ずつ保存すると 8 本が重なり，高い音ほど 1 周期が短い（振動数が大きい）ことが一目で分かります。ド（262 Hz）と高いド（523 Hz）では周期がちょうど半分。表の「1 つめとの比」（振動数の比）も使えます。</li>
-          <li>「■ 止める」で止めた波形で縦線 1・2 を山に合わせ，<span class="q">f</span> = <span class="q">n</span> ÷ Δ<span class="q">t</span> を計算させてから，自動の値と見くらべる。</li>
-        </ul>
-        <h3>うまくいかないとき</h3>
-        <ul>
-          <li>マイクが使えない：https のアドレスで開いてください。LINE などのアプリの中のブラウザではなく，Safari（iPhone）・Chrome（Android）で開き直します。</li>
-          <li>波形が小さい：音源をマイク（スマホの下側）に近づけるか，「たての目もり」の＋で拡大します。振り切れて平らになるときは離します。</li>
-          <li>振動数が「—」・音をとらえない：音が小さいか，いろいろな高さがまざっています。声や拍手より，楽器・音叉・発振器の音が向いています。とらえるのは，静かなときより約 10 dB 大きい音です（ざわざわした教室では音源をマイクに近づけます）。</li>
-          <li>dB の値は「マイクが拾える最大を 0 dB とした目安」で，騒音計の値とはちがいます。</li>
-        </ul>
-      </details>
-    </section>
-
     <section class="card export" id="exportCard">
       <details class="more">
         <summary><span class="step" style="font-family:var(--serif);font-size:.82rem;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 10px">保存</span>波形のデータを保存する</summary>
@@ -477,7 +457,7 @@
           <button class="btn" type="button" data-export="json">JSON で保存</button>
           <button class="btn ghost" type="button" data-export="tsv">表をコピー（TSV）</button>
         </div>
-        <p class="note">保存するのは「この音を保存」で重ねたすべての波形（保存グラフの横のはばのぶん）と，止めた波形です（表とグラフ入りの .xlsx）。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。</p>
+        <p class="note">保存するのは，保存グラフにいま表示している波形です（横のはば・縦の目もりも画面と同じ。表とグラフ入りの .xlsx）。保存した波形が無いときは，止めた波形を保存します。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。</p>
         <p class="export-msg"></p>
       </details>
     </section>
@@ -841,8 +821,9 @@ const Lab = (() => {
       return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xmlEsc(s.name)}</c:v></c:tx><c:spPr>${line}</c:spPr>${marker}` +
         `<c:xVal>${numRefXml(ref(chart.x.col), xs)}</c:xVal><c:yVal>${numRefXml(ref(s.col), colVals(s.col))}</c:yVal><c:smooth val="0"/></c:ser>`;
     }).join("");
+    const lim = r => (r && r.length === 2 ? `<c:max val="${r[1]}"/><c:min val="${r[0]}"/>` : "");   // 目もりの範囲（指定があるときだけ）
     const axis = (id, cross, pos, label, rotate) =>
-      `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>` +
+      `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/>${lim(label.range)}</c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>` +
       `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E8E6DC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>` +
       axisTitleXml(label, rotate, forNumbers) +
       `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>` +
@@ -1947,32 +1928,40 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
 
   // ---------- 保存 ----------
   function exportData() {
-    const list = saved.map(w => [w.name, w, w.color, savedSpan()]);
-    if (held) list.push(["止めた波形", held, COLORS.live, winMs]);
+    // 画面の保存グラフと同じものを書き出す：表示中の波形だけ，横は 0〜保存グラフのはば，時刻は画面と同じそろえ方（segTime），縦の範囲も画面の目もり
+    let list = saved.filter(w => w.show && w.freq).map(w => [w.name, w, w.color]);
+    let span = savedSpan(), title = "保存した音を重ねたグラフ";
+    if (!list.length && held) { list = [["止めた波形", held, COLORS.live]]; span = winMs; title = "止めた波形"; }
     if (!list.length) return null;
+    const yr = Y_CHOICES[yIdx];
     const sr0 = list[0][1].sr;
-    const len = Math.max(...list.map(([, s, , ms]) => Math.min(Math.round(ms / 1000 * sr0) + 1, s.data.length)));
+    const n = Math.floor(span / 1000 * sr0) + 1;
     const r4 = v => Number(v.toFixed(4)), r3 = v => Number(v.toFixed(3));
-    const val = (s, ms, k) => (k < s.data.length && k <= Math.round(ms / 1000 * sr0) ? r3(s.data[k] * 100) : null);
+    const at = (s, t) => {   // 時刻 t [ms] の値（となりの2点から直線で補う。範囲外は空欄）
+      const x = segIndex(s, t), k = Math.floor(x);
+      if (k < 0 || k + 1 >= s.data.length) return k >= 0 && k < s.data.length ? r3(s.data[k] * 100) : null;
+      return r3((s.data[k] + (s.data[k + 1] - s.data[k]) * (x - k)) * 100);
+    };
     const memo = list.map(([nm, s]) => `${nm}：振幅 ${fmtAmp(s.amp)}，振動数 ${s.freq ? fmtF(s.freq) + " Hz" : "—"}`);
-    memo.push("値はマイクが拾える最大を 100 とした相対値", "どの波形も下から上へ 0 を横切る点を t = 0 にそろえた", `サンプリング周波数 ${sr0} Hz`);
-    const t = Array.from({ length: Math.max(len, memo.length) }, (_, k) => r4(k / sr0 * 1000));
-    const rows = t.map((tk, k) => [k < len ? tk : null, ...list.map(([, s, , ms]) => val(s, ms, k)), memo[k] || null]);
-    const tt = t.slice(0, len);
+    memo.push("値はマイクが拾える最大を 100 とした相対値", "画面のグラフと同じく，下から上へ 0 を横切る点を t = 0 にそろえた",
+      `横のはば ${r4(span)} ms・縦の目もり ±${yr}（画面と同じ）`, `サンプリング周波数 ${sr0} Hz`);
+    const tt = Array.from({ length: n }, (_, k) => r4(k / sr0 * 1000));
+    const ys = list.map(([, s]) => tt.map(t => at(s, t)));
+    const rows = Array.from({ length: Math.max(n, memo.length) }, (_, k) => [k < n ? tt[k] : null, ...ys.map(y => (k < n ? y[k] : null)), memo[k] || null]);
     return {
       base: "音の波形",
       header: ["t [ms]", ...list.map(([nm]) => `${nm}（相対値）`), "メモ"],
       rows,
       charts: [{
-        title: "音の波形", x: { col: 0, sym: "t", unit: "ms" }, y: { text: "音の振動（相対値）" },
+        title, x: { col: 0, sym: "t", unit: "ms", range: [0, r4(span)] }, y: { text: "音の振動（相対値）", range: [-yr, yr] },
         series: list.map(([nm, , color], i) => ({ name: nm, col: i + 1, color })), line: true, noMarker: true,
       }],
-      series: list.map(([nm, s, , ms]) => ({
+      series: list.map(([nm], i) => ({
         name: nm, sym: "y", sub: "", unit: "相対値", dt: r4(1 / sr0 * 1000),
-        t: tt, y: tt.map((_, k) => val(s, ms, k)),
+        t: tt, y: ys[i],
       })),
       meta: {
-        sampleRate: sr0, window_ms: r4(savedSpan()), time_unit: "ms",
+        sampleRate: sr0, window_ms: r4(span), y_range: [-yr, yr], time_unit: "ms",
         waves: list.map(([nm, s]) => ({ name: nm, amplitude: r3(s.amp), freq_hz: s.freq ? r3(s.freq) : null, note: s.freq ? noteLabel(s.freq) : null })),
       },
     };
