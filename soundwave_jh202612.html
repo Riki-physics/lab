@@ -394,6 +394,11 @@
       </div>
       <div class="chart-box" style="margin-top:8px"><canvas class="chart" id="saved" aria-label="保存した音を重ねたグラフ"></canvas></div>
       <div class="legend" id="savedLegend"></div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn sm" id="snapPhoto" type="button">📷 写真で保存</button>
+        <button class="btn sm" id="snapVideo" type="button">🎥 動画で保存</button>
+      </div>
+      <p class="note" id="snapMsg" style="margin:6px 0 0">重ねたグラフを凡例ごと保存します。動画は「録画を止める」を押すまでのグラフの変化を記録します。</p>
       <p class="note" id="savedNote">横のはばは，表示している波形のうち周期がいちばん長い音の 3 周期ぶんに自動でそろいます。どの波形も，下から上へ 0 を横切る点を <span class="q">t</span> = 0 にそろえています。縦の目もりは②と共通で，音の大きさ（マイクの最大を 100 とした値）をそのまま比べられます。</p>
 
       <div class="table-wrap" style="margin-top:12px">
@@ -447,26 +452,6 @@
         <span class="status" id="playStatus">止まっています</span>
       </div>
       <p class="note">「大」と「小」で振幅が約 5 倍，×2 で振動数が 2 倍（1 オクターブ上）。鳴らしたまま音名を押しかえると，その音を新しくとらえます。鳴らないときはマナーモードを解除してください。</p>
-    </section>
-
-    <section class="card">
-      <details class="more hint">
-        <summary><span class="step" style="font-family:var(--serif);font-size:.82rem;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 10px">先生へ</span>授業での使い方</summary>
-        <p class="note" style="margin:0 0 12px"><a href="soundwave_es202612.html">小学生向け（小学 3 年「音の性質」）はこちら</a></p>
-        <h3>中学 1 年「音の性質」</h3>
-        <ul>
-          <li>モノコード：弦を短く・強く張る・細くすると振動数が大きく（高い音），強くはじくと振幅が大きく（大きい音）なる。</li>
-          <li>音叉やこのページの発振器は波形がきれいで分かりやすい。ドレミファソラシドを順に鳴らして 1 音ずつ保存すると 8 本が重なり，高い音ほど 1 周期が短い（振動数が大きい）ことが一目で分かります。ド（262 Hz）と高いド（523 Hz）では周期がちょうど半分。表の「1 つめとの比」（振動数の比）も使えます。</li>
-          <li>「■ 止める」で止めた波形で縦線 1・2 を山に合わせ，<span class="q">f</span> = <span class="q">n</span> ÷ Δ<span class="q">t</span> を計算させてから，自動の値と見くらべる。</li>
-        </ul>
-        <h3>うまくいかないとき</h3>
-        <ul>
-          <li>マイクが使えない：https のアドレスで開いてください。LINE などのアプリの中のブラウザではなく，Safari（iPhone）・Chrome（Android）で開き直します。</li>
-          <li>波形が小さい：音源をマイク（スマホの下側）に近づけるか，「たての目もり」の＋で拡大します。振り切れて平らになるときは離します。</li>
-          <li>振動数が「—」・音をとらえない：音が小さいか，いろいろな高さがまざっています。声や拍手より，楽器・音叉・発振器の音が向いています。とらえるのは，静かなときより約 10 dB 大きい音です（ざわざわした教室では音源をマイクに近づけます）。</li>
-          <li>dB の値は「マイクが拾える最大を 0 dB とした目安」で，騒音計の値とはちがいます。</li>
-        </ul>
-      </details>
     </section>
 
     <section class="card export" id="exportCard">
@@ -1875,6 +1860,93 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     const vis = saved.filter(w => w.show && w.freq);
     return vis.length ? 3 * Math.max(...vis.map(w => 1000 / w.freq)) : 3 * 1000 / 262;
   }
+
+  // ---------- 重ねたグラフを 写真・動画で 保存する（2026-12-09） ----------
+  // グラフ（キャンバス）と凡例を 1 枚の絵に合成して，写真は PNG，動画は MediaRecorder（Safari は MP4，ほかは WebM）で保存する
+  const snapPhoto = $("snapPhoto"), snapVideo = $("snapVideo"), snapMsg = $("snapMsg");
+  const SNAP_T = { video: "🎥 動画で保存", stop: "■ 録画を止める", photoDone: "写真（PNG）を保存しました。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。", videoDone: "動画を保存しました。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。", recording: "録画しています。終わったら「録画を止める」を押してください。", fail: "保存できませんでした。もう一度押してください。", noVideo: "この端末・ブラウザは動画の保存に対応していません（写真は保存できます）。" };
+  function snapSay(t) { snapMsg.textContent = t; }
+  function snapName(ext) {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `音の波形_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  }
+  function snapDownload(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  // out に合成する。fix（動画）のときは最初に決めた大きさのまま描く（途中で大きさが変わると録画が止まる端末がある）
+  function composeSnap(out, fix) {
+    const src = savedCanvas;
+    const W = fix ? Number(out.dataset.w) : src.width, H = fix ? Number(out.dataset.h) : src.height;
+    const k = W / (src.clientWidth || W);
+    const fs = Math.round(16 * k), pad = Math.round(10 * k), sw = Math.round(22 * k), gap = Math.round(16 * k), lh = Math.round(fs * 1.6);
+    const family = getComputedStyle(document.body).fontFamily;
+    const ctx = out.getContext("2d");
+    ctx.font = `${fs}px ${family}`;
+    const items = saved.filter(w => w.show), pos = [];
+    let x = pad, line = 0;
+    for (const w of items) {
+      const tw = sw + 6 * k + ctx.measureText(w.name).width;
+      if (x + tw > W - pad && x > pad) { x = pad; line++; }
+      pos.push([w, x, line]); x += tw + gap;
+    }
+    const need = H + (items.length ? 2 * pad + (line + 1) * lh : pad);
+    if (!fix) { out.width = W; out.height = need; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
+    if (src.width && src.height) ctx.drawImage(src, 0, 0, W, H);
+    ctx.font = `${fs}px ${family}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    for (const [w, x0, li] of pos) {
+      const cy = H + pad + li * lh + lh / 2;
+      ctx.fillStyle = w.color; ctx.fillRect(x0, cy - 3 * k, sw, 6 * k);
+      ctx.fillStyle = "#333"; ctx.fillText(w.name, x0 + sw + 6 * k, cy);
+    }
+  }
+  snapPhoto.addEventListener("click", () => {
+    const c = document.createElement("canvas");
+    composeSnap(c, false);
+    c.toBlob(b => { if (!b) { snapSay(SNAP_T.fail); return; } snapDownload(b, snapName("png")); snapSay(SNAP_T.photoDone); }, "image/png");
+  });
+  const recType = (() => {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return "";
+    for (const t of ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"])
+      if (!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(t)) return t;
+    return "";
+  })();
+  let rec = null, recRaf = 0;
+  function showVideoBtn() {
+    snapVideo.textContent = rec ? SNAP_T.stop : SNAP_T.video;
+    snapVideo.classList.toggle("on", !!rec);
+  }
+  if (!recType) { snapVideo.disabled = true; snapVideo.title = SNAP_T.noVideo; snapSay(SNAP_T.noVideo); }
+  snapVideo.addEventListener("click", () => {
+    if (rec) { rec.stop(); return; }
+    const c = document.createElement("canvas");
+    c.style.cssText = "position:fixed;left:-99999px;top:0;pointer-events:none";
+    document.body.appendChild(c);
+    const W = savedCanvas.width || 600, H = savedCanvas.height || 300, k = W / (savedCanvas.clientWidth || W);
+    c.dataset.w = W; c.dataset.h = H;
+    c.width = W; c.height = H + Math.round(10 * k) * 2 + Math.round(16 * k * 1.6) * 3;   // 凡例 3 行ぶんを空けておく
+    composeSnap(c, true);
+    let stream;
+    try { stream = c.captureStream(30); rec = new MediaRecorder(stream, { mimeType: recType }); }
+    catch (e) { c.remove(); rec = null; snapSay(SNAP_T.noVideo); return; }
+    const chunks = [], type = recType.split(";")[0];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      cancelAnimationFrame(recRaf);
+      stream.getTracks().forEach(t => t.stop());
+      c.remove(); rec = null; showVideoBtn();
+      if (!chunks.length) { snapSay(SNAP_T.fail); return; }
+      snapDownload(new Blob(chunks, { type }), snapName(type === "video/mp4" ? "mp4" : "webm"));
+      snapSay(SNAP_T.videoDone);
+    };
+    rec.start(500);
+    const tick = () => { composeSnap(c, true); recRaf = requestAnimationFrame(tick); };
+    tick();
+    showVideoBtn(); snapSay(SNAP_T.recording);
+  });
 
   function drawSaved() {
     const vis = saved.filter(w => w.show && w.freq);
