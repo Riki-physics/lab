@@ -215,6 +215,10 @@
       <canvas class="graph" id="wave" aria-label="いまの 音の ふるえの グラフ"></canvas>
       <p class="graph-note">線が ぎざぎざに なったら，ふるえて いる しるし。音が 止まると，線は まっすぐに なるよ。</p>
       <div class="btn-row" style="margin-top:10px">
+        <button class="btn small" id="snapVideo" type="button">🎥 動画で のこす</button>
+      </div>
+      <p class="graph-note" id="snapMsg">動画には，まわりの 音も いっしょに はいるよ。音を ならすと，線が うごく ようすと 音を いっしょに 見られるよ。（「はじめる」を おしてから 使ってね）</p>
+      <div class="btn-row" style="margin-top:10px">
         <button class="btn small" data-ystep="-1" type="button">− 小さく 見る</button>
         <button class="btn small" data-ystep="1" type="button">＋ 大きく 見る</button>
       </div>
@@ -253,9 +257,8 @@
       <div class="legend" id="savedLegend"></div>
       <div class="btn-row" style="margin-top:10px">
         <button class="btn small" id="snapPhoto" type="button">📷 写真で のこす</button>
-        <button class="btn small" id="snapVideo" type="button">🎥 動画で のこす</button>
       </div>
-      <p class="graph-note" id="snapMsg">動画は 「動画を とめる」を おすまでの グラフの うごきを のこすよ。</p>
+      <p class="graph-note" id="photoMsg">くらべた グラフを 写真に して のこすよ。（動画は ②で のこせるよ）</p>
       <p class="ask">大きい 音と 小さい 音では，山の 高さは どう ちがうかな？</p>
       <ul class="saved-list" id="savedList"></ul>
       <div class="list-foot">
@@ -653,6 +656,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   // ---------- 状態 ----------
   let actx = null, stream = null, srcNode = null, analyser = null, buf = null, sr = 48000;
   let running = false, rafId = 0, frame = 0;
+  let rec = null, recRaf = 0;   // 動画の録画（②）。マイクを止めたら録画も止める
   let yIdx = 2;   // 初期 ±20：たいこ・わゴム・声を マイクの 近くで 出す くらい
   let liveSeg = null, freqHist = [], freqNow = null, lastEstOk = 0;
   let catcher = null, capt = null, captSeq = -1, captSaved = false, capPhase = "", lastSounding = null;
@@ -750,6 +754,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   }
 
   function stopMic() {
+    if (rec) { try { rec.stop(); } catch (e) {} }
     running = false;
     cancelAnimationFrame(rafId);
     if (stream) stream.getTracks().forEach(t => t.stop());
@@ -1011,11 +1016,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
       .map(w => `<span><i style="background:${w.color}"></i>${escHtml(w.name)}</span>`).join("");
   }
 
-  // ---------- 重ねたグラフを 写真・動画で 保存する（2026-12-09） ----------
-  // グラフ（キャンバス）と凡例を 1 枚の絵に合成して，写真は PNG，動画は MediaRecorder（Safari は MP4，ほかは WebM）で保存する
-  const snapPhoto = $("snapPhoto"), snapVideo = $("snapVideo"), snapMsg = $("snapMsg");
-  const SNAP_T = { video: "🎥 動画で のこす", stop: "■ 動画を とめる", photoDone: "写真を のこしたよ。", videoDone: "動画を のこしたよ。", recording: "とって いるよ。おわったら 「動画を とめる」を おしてね。", fail: "うまく のこせなかったよ。もう 一度 おしてね。", noVideo: "この きかいでは 動画に できないよ（写真は できるよ）。" };
+  // ---------- 写真（④：重ねたグラフ）と 動画（②：いまの 波形＋まわりの 音）を のこす ----------
+  // 写真は グラフと凡例を 1 枚の絵に合成して PNG。動画は ②の 波形の うごきを MediaRecorder（Safari は MP4，ほかは WebM）で とり，マイクの 音を いっしょに 録音する
+  const snapPhoto = $("snapPhoto"), snapVideo = $("snapVideo"), snapMsg = $("snapMsg"), photoMsg = $("photoMsg");
+  const SNAP_T = { video: "🎥 動画で のこす", stop: "■ 動画を とめる", photoDone: "写真を のこしたよ。", videoDone: "動画を のこしたよ。音も いっしょに はいって いるよ。", recording: "● とって いるよ（まわりの 音も 録音中）。おわったら 「動画を とめる」を おしてね。", fail: "うまく のこせなかったよ。もう 一度 おしてね。", noVideo: "この きかいでは 動画に できないよ（写真は できるよ）。", needMic: "さきに ①の 「はじめる」を おしてね。" };
   function snapSay(t) { snapMsg.textContent = t; }
+  function photoSay(t) { photoMsg.textContent = t; }
   function snapName(ext) {
     const d = new Date(), p = n => String(n).padStart(2, "0");
     return `音の波形_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
@@ -1056,15 +1062,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   snapPhoto.addEventListener("click", () => {
     const c = document.createElement("canvas");
     composeSnap(c, false);
-    c.toBlob(b => { if (!b) { snapSay(SNAP_T.fail); return; } snapDownload(b, snapName("png")); snapSay(SNAP_T.photoDone); }, "image/png");
+    c.toBlob(b => { if (!b) { photoSay(SNAP_T.fail); return; } snapDownload(b, snapName("png")); photoSay(SNAP_T.photoDone); }, "image/png");
   });
   const recType = (() => {
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return "";
-    for (const t of ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"])
+    for (const t of ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"])
       if (!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(t)) return t;
     return "";
   })();
-  let rec = null, recRaf = 0;
   function showVideoBtn() {
     snapVideo.textContent = rec ? SNAP_T.stop : SNAP_T.video;
     snapVideo.classList.toggle("on", !!rec);
@@ -1072,28 +1077,41 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   if (!recType) { snapVideo.disabled = true; snapVideo.title = SNAP_T.noVideo; snapSay(SNAP_T.noVideo); }
   snapVideo.addEventListener("click", () => {
     if (rec) { rec.stop(); return; }
+    const mic = running && stream ? stream.getAudioTracks() : [];
+    if (!mic.length) { snapSay(SNAP_T.needMic); return; }
+    // ②の いまの 波形（canvas）を 毎フレーム 写し，マイクの 音（まわりの 音）を いっしょに 録る
     const c = document.createElement("canvas");
     c.style.cssText = "position:fixed;left:-99999px;top:0;pointer-events:none";
     document.body.appendChild(c);
-    const W = savedCanvas.width || 600, H = savedCanvas.height || 300, k = W / (savedCanvas.clientWidth || W);
-    c.dataset.w = W; c.dataset.h = H;
-    c.width = W; c.height = H + Math.round(10 * k) * 2 + Math.round(16 * k * 1.6) * 3;   // 凡例 3 行ぶんを空けておく
-    composeSnap(c, true);
-    let stream;
-    try { stream = c.captureStream(30); rec = new MediaRecorder(stream, { mimeType: recType }); }
-    catch (e) { c.remove(); rec = null; snapSay(SNAP_T.noVideo); return; }
+    const W = canvas.width || 600, H = canvas.height || 300, k = W / (canvas.clientWidth || W);
+    c.width = W; c.height = H;
+    const cx = c.getContext("2d");
+    const paint = () => {
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H);
+      if (canvas.width && canvas.height) cx.drawImage(canvas, 0, 0, W, H);
+      cx.fillStyle = "#d9534f"; cx.beginPath(); cx.arc(14 * k, 14 * k, 6 * k, 0, Math.PI * 2); cx.fill();
+      cx.fillStyle = "#333"; cx.font = `${Math.round(13 * k)}px ${getComputedStyle(document.body).fontFamily}`;
+      cx.textAlign = "left"; cx.textBaseline = "middle"; cx.fillText("音も 録音中", 26 * k, 14 * k);
+    };
+    paint();
+    let vstream;
+    try {
+      vstream = c.captureStream(30);
+      rec = new MediaRecorder(new MediaStream([...vstream.getVideoTracks(), ...mic]), { mimeType: recType });
+    } catch (e) { c.remove(); rec = null; snapSay(SNAP_T.noVideo); return; }
     const chunks = [], type = recType.split(";")[0];
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = () => {
       cancelAnimationFrame(recRaf);
-      stream.getTracks().forEach(t => t.stop());
+      vstream.getTracks().forEach(t => t.stop());   // マイクの 音（mic）は とめない
       c.remove(); rec = null; showVideoBtn();
       if (!chunks.length) { snapSay(SNAP_T.fail); return; }
       snapDownload(new Blob(chunks, { type }), snapName(type === "video/mp4" ? "mp4" : "webm"));
       snapSay(SNAP_T.videoDone);
     };
     rec.start(500);
-    const tick = () => { composeSnap(c, true); recRaf = requestAnimationFrame(tick); };
+    const tick = () => { paint(); recRaf = requestAnimationFrame(tick); };
     tick();
     showVideoBtn(); snapSay(SNAP_T.recording);
   });
