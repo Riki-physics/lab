@@ -1073,6 +1073,23 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   function showVideoBtn() {
     snapVideo.textContent = rec ? SNAP_T.stop : SNAP_T.video;
     snapVideo.classList.toggle("on", !!rec);
+    recBanner(!!rec, "● 動画を とって いるよ（まわりの 音も 録音中）");
+  }
+  // 録画中は 画面の 上に 赤い 帯を 出して，タブの 題名にも 出す（スクロールしても 見える）
+  const baseTitle = document.title;
+  function recBanner(on, text) {
+    let b = document.getElementById("recBanner");
+    if (!b) {
+      const st = document.createElement("style");
+      st.textContent = "#recBanner{position:fixed;left:0;right:0;top:0;z-index:99999;background:#c62828;color:#fff;font-weight:700;font-size:16px;padding:8px 12px;text-align:center;display:none;box-shadow:0 2px 6px rgba(0,0,0,.3)}#recBanner i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#fff;margin-right:8px;vertical-align:-1px;animation:recBlink 1s steps(2,start) infinite}@keyframes recBlink{50%{opacity:.15}}@media (prefers-reduced-motion:reduce){#recBanner i{animation:none}}";
+      document.head.appendChild(st);
+      b = document.createElement("div");
+      b.id = "recBanner"; b.setAttribute("role", "status"); b.setAttribute("aria-live", "assertive");
+      document.body.appendChild(b);
+    }
+    b.innerHTML = "<i></i>"; b.appendChild(document.createTextNode(text));
+    b.style.display = on ? "block" : "none";
+    document.title = on ? "● 録画中 " + baseTitle : baseTitle;
   }
   if (!recType) { snapVideo.disabled = true; snapVideo.title = SNAP_T.noVideo; snapSay(SNAP_T.noVideo); }
   snapVideo.addEventListener("click", () => {
