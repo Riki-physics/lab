@@ -339,6 +339,11 @@
       </div>
       <p class="note">縦は振動の大きさ（マイクの最大を 100 とした値。グラフに合わせて自動で拡大・縮小はしません），横は時間 <span class="q">t</span> [ms]（1 ms ＝ 1000 分の 1 秒）。</p>
 
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn sm" id="snapVideo" type="button">🎥 動画で保存</button>
+      </div>
+      <p class="note" id="snapMsg" style="margin:6px 0 0">動画には，周囲の音もいっしょに録音されます。いまの波形の動きと音が同じ時刻で記録されるので，再生すると音と波形の関係をそのまま確かめられます。（「はじめる」を押してから使います）</p>
+
       <div class="cursor-panel jh hidden" id="cursorPanel">
         <p class="note" style="margin:0 0 10px;color:var(--ink-2)"><span>縦線 1・2 を指でドラッグして山の頂上に合わせ，時間 Δ<span class="q">t</span> をはかります。山をタップすると印がつき，Δ<span class="q">t</span> の間の振動の回数 <span class="q">n</span> を数えます（1 の上の山は数えないので灰色の印になります）。</span></p>
         <div class="grid-3">
@@ -393,6 +398,10 @@
       </div>
       <div class="chart-box" style="margin-top:8px"><canvas class="chart" id="saved" aria-label="保存した音を重ねたグラフ"></canvas></div>
       <div class="legend" id="savedLegend"></div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn sm" id="snapPhoto" type="button">📷 写真で保存</button>
+      </div>
+      <p class="note" id="photoMsg" style="margin:6px 0 0">重ねたグラフを凡例ごと写真（PNG）で保存します。動画（周囲の音つき）は②で保存できます。</p>
       <p class="note" id="savedNote">横のはばは，表示している波形のうち周期がいちばん長い音の 3 周期ぶんに自動でそろいます。どの波形も，下から上へ 0 を横切る点を <span class="q">t</span> = 0 にそろえています。縦の目もりは②と共通で，音の大きさ（マイクの最大を 100 とした値）をそのまま比べられます。</p>
 
       <div class="table-wrap" style="margin-top:12px">
@@ -1293,6 +1302,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   // ---------- 状態 ----------
   let actx = null, stream = null, srcNode = null, analyser = null, buf = null, sr = 48000;
   let running = false, rafId = 0, frame = 0;
+  let rec = null, recRaf = 0;   // 動画の録画（②）。マイクを止めたら録画も止める
   let winMs = 20, yIdx = 2;   // 初期 ±20：ふつうの声・楽器・音叉をマイクの近くで鳴らす程度
   let liveSeg = null, held = null;
   let freqHist = [], freqNow = null, ampNow = 0, lastEstOk = 0;
@@ -1397,6 +1407,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   }
 
   function stopMic() {
+    if (rec) { try { rec.stop(); } catch (e) {} }
     running = false;
     cancelAnimationFrame(rafId);
     if (stream) stream.getTracks().forEach(t => t.stop());
@@ -1855,6 +1866,104 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     const vis = saved.filter(w => w.show && w.freq);
     return vis.length ? 3 * Math.max(...vis.map(w => 1000 / w.freq)) : 3 * 1000 / 262;
   }
+
+  // ---------- 写真（③：重ねたグラフ）と動画（②：いまの波形＋周囲の音）を保存する ----------
+  // 写真はグラフと凡例を 1 枚の絵に合成して PNG。動画は②の波形の動きを MediaRecorder（Safari は MP4，ほかは WebM）で撮り，マイクの音をいっしょに録音する
+  const snapPhoto = $("snapPhoto"), snapVideo = $("snapVideo"), snapMsg = $("snapMsg"), photoMsg = $("photoMsg");
+  const SNAP_T = { video: "🎥 動画で保存", stop: "■ 録画を止める", photoDone: "写真（PNG）を保存しました。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。", videoDone: "動画を保存しました（周囲の音も入っています）。iPhone・iPad は「ファイル」App の「ダウンロード」に入ります。", recording: "● 録画中です（周囲の音も録音しています）。終わったら「録画を止める」を押してください。", needMic: "先に「はじめる」を押して，マイクを動かしてください。", fail: "保存できませんでした。もう一度押してください。", noVideo: "この端末・ブラウザは動画の保存に対応していません（写真は保存できます）。" };
+  function snapSay(t) { snapMsg.textContent = t; }
+  function photoSay(t) { photoMsg.textContent = t; }
+  function snapName(ext) {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `音の波形_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  }
+  function snapDownload(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  // 重ねたグラフ（savedCanvas）と凡例を out に合成する
+  function composeSnap(out) {
+    const src = savedCanvas;
+    const W = src.width, H = src.height;
+    const k = W / (src.clientWidth || W);
+    const fs = Math.round(16 * k), pad = Math.round(10 * k), sw = Math.round(22 * k), gap = Math.round(16 * k), lh = Math.round(fs * 1.6);
+    const family = getComputedStyle(document.body).fontFamily;
+    const ctx = out.getContext("2d");
+    ctx.font = `${fs}px ${family}`;
+    const items = saved.filter(w => w.show), pos = [];
+    let x = pad, line = 0;
+    for (const w of items) {
+      const tw = sw + 6 * k + ctx.measureText(w.name).width;
+      if (x + tw > W - pad && x > pad) { x = pad; line++; }
+      pos.push([w, x, line]); x += tw + gap;
+    }
+    out.width = W; out.height = H + (items.length ? 2 * pad + (line + 1) * lh : pad);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
+    if (src.width && src.height) ctx.drawImage(src, 0, 0, W, H);
+    ctx.font = `${fs}px ${family}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    for (const [w, x0, li] of pos) {
+      const cy = H + pad + li * lh + lh / 2;
+      ctx.fillStyle = w.color; ctx.fillRect(x0, cy - 3 * k, sw, 6 * k);
+      ctx.fillStyle = "#333"; ctx.fillText(w.name, x0 + sw + 6 * k, cy);
+    }
+  }
+  snapPhoto.addEventListener("click", () => {
+    const c = document.createElement("canvas");
+    composeSnap(c);
+    c.toBlob(b => { if (!b) { photoSay(SNAP_T.fail); return; } snapDownload(b, snapName("png")); photoSay(SNAP_T.photoDone); }, "image/png");
+  });
+  const recType = (() => {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return "";
+    for (const t of ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"])
+      if (!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(t)) return t;
+    return "";
+  })();
+  function showVideoBtn() {
+    snapVideo.textContent = rec ? SNAP_T.stop : SNAP_T.video;
+    snapVideo.classList.toggle("on", !!rec);
+  }
+  if (!recType) { snapVideo.disabled = true; snapVideo.title = SNAP_T.noVideo; snapSay(SNAP_T.noVideo); }
+  snapVideo.addEventListener("click", () => {
+    if (rec) { rec.stop(); return; }
+    const mic = running && stream ? stream.getAudioTracks() : [];
+    if (!mic.length) { snapSay(SNAP_T.needMic); return; }
+    // ②の いまの波形（canvas）を毎フレーム写し，マイクの音（周囲の音）をいっしょに録る
+    const c = document.createElement("canvas");
+    c.style.cssText = "position:fixed;left:-99999px;top:0;pointer-events:none";
+    document.body.appendChild(c);
+    const W = canvas.width || 600, H = canvas.height || 300, k = W / (canvas.clientWidth || W);
+    c.width = W; c.height = H;
+    const cx = c.getContext("2d");
+    const paint = () => {
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H);
+      if (canvas.width && canvas.height) cx.drawImage(canvas, 0, 0, W, H);
+      cx.fillStyle = "#d9534f"; cx.beginPath(); cx.arc(14 * k, 14 * k, 6 * k, 0, Math.PI * 2); cx.fill();
+      cx.fillStyle = "#333"; cx.font = `${Math.round(13 * k)}px ${getComputedStyle(document.body).fontFamily}`;
+      cx.textAlign = "left"; cx.textBaseline = "middle"; cx.fillText("音も録音中", 26 * k, 14 * k);
+    };
+    paint();
+    let vstream;
+    try {
+      vstream = c.captureStream(30);
+      rec = new MediaRecorder(new MediaStream([...vstream.getVideoTracks(), ...mic]), { mimeType: recType });
+    } catch (e) { c.remove(); rec = null; snapSay(SNAP_T.noVideo); return; }
+    const chunks = [], type = recType.split(";")[0];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      cancelAnimationFrame(recRaf);
+      vstream.getTracks().forEach(t => t.stop());   // マイクの音（mic）は止めない
+      c.remove(); rec = null; showVideoBtn();
+      if (!chunks.length) { snapSay(SNAP_T.fail); return; }
+      snapDownload(new Blob(chunks, { type }), snapName(type === "video/mp4" ? "mp4" : "webm"));
+      snapSay(SNAP_T.videoDone);
+    };
+    rec.start(500);
+    const tick = () => { paint(); recRaf = requestAnimationFrame(tick); };
+    tick();
+    showVideoBtn(); snapSay(SNAP_T.recording);
+  });
 
   function drawSaved() {
     const vis = saved.filter(w => w.show && w.freq);
