@@ -274,9 +274,19 @@
   .hint h3 { font-size: 0.95rem; margin: 14px 0 4px; }
   .hint h3:first-child { margin-top: 0; }
   .hint ul { margin: 0; padding-left: 1.3em; font-size: 0.92rem; color: var(--ink-2); line-height: 1.8; }
+  /* 録画中の表示：画面の上に固定（どこまでスクロールしても見える） */
+  .rec-bar { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; display: none; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #c62828; color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .rec-bar.on { display: flex; }
+  .rec-bar .dot { width: 14px; height: 14px; border-radius: 50%; background: #fff; animation: recblink 1s steps(2, start) infinite; }
+  .rec-bar button { min-height: 44px; padding: 4px 14px; border: 2px solid #fff; border-radius: 8px; background: #fff; color: #c62828; font: inherit; font-weight: 700; cursor: pointer; }
+  body.recording { padding-top: 64px; }
+  body.recording #snapVideo { background: #c62828; border-color: #c62828; color: #fff; }
+  @keyframes recblink { 50% { opacity: .15; } }
+  @media (prefers-reduced-motion: reduce) { .rec-bar .dot { animation: none; } }
 </style>
 </head>
 <body>
+<div class="rec-bar" id="recBar" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span>録画中（周囲の音も録音しています）</span><span id="recTime">0:00</span><button type="button" id="recBarStop">■ 録画を止める</button></div>
   <main class="page">
     <header class="hero">
       <div class="grade-badge">中学校 1年 理科</div>
@@ -1924,7 +1934,23 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   function showVideoBtn() {
     snapVideo.textContent = rec ? SNAP_T.stop : SNAP_T.video;
     snapVideo.classList.toggle("on", !!rec);
+    // 録画中は画面上部の赤い帯・タブの題名・経過時間で，いま録画していることを知らせる
+    const bar = $("recBar");
+    bar.classList.toggle("on", !!rec);
+    document.body.classList.toggle("recording", !!rec);
+    if (rec) {
+      if (!showVideoBtn.t0) { showVideoBtn.t0 = Date.now(); showVideoBtn.title0 = document.title; }
+      document.title = "● 録画中 " + showVideoBtn.title0;
+      clearInterval(showVideoBtn.iv);
+      const upd = () => { const s = Math.floor((Date.now() - showVideoBtn.t0) / 1000); $("recTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+      upd(); showVideoBtn.iv = setInterval(upd, 500);
+    } else {
+      clearInterval(showVideoBtn.iv);
+      if (showVideoBtn.t0) { document.title = showVideoBtn.title0; showVideoBtn.t0 = 0; }
+    }
   }
+  $("recBarStop").addEventListener("click", () => { if (rec) rec.stop(); });
+  window.addEventListener("beforeunload", e => { if (rec) { e.preventDefault(); e.returnValue = ""; } });
   if (!recType) { snapVideo.disabled = true; snapVideo.title = SNAP_T.noVideo; snapSay(SNAP_T.noVideo); }
   snapVideo.addEventListener("click", () => {
     if (rec) { rec.stop(); return; }
