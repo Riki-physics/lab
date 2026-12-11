@@ -1904,8 +1904,51 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     Lab.wireExport($("exportCard"), exportData, "fft202612");
   }
 
+  // ---------- 開きっぱなし対策（2026-12-11） ----------
+  // 操作なし 10 分でマイクを止める（止まる 1 分前に予告）。記録中も同じ。
+  // ほかのアプリ・タブに切りかえたり画面を消したりして 1 分たったら，マイクを止める。
+  const AUTO = { idleMs: 10 * 60e3, warnMs: 60e3, awayMs: 60e3 };
+  function autoStopSetup() {
+    let lastAct = Date.now(), hiddenAt = 0;
+    const warn = document.createElement("div");
+    warn.setAttribute("role", "status");
+    warn.setAttribute("aria-live", "polite");
+    warn.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:calc(100% - 24px);box-sizing:border-box;padding:10px 16px;border-radius:12px;background:rgba(30,30,30,.92);color:#fff;font-size:15px;line-height:1.5;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.25);display:none";
+    document.body.appendChild(warn);
+    const touch = () => { lastAct = Date.now(); warn.style.display = "none"; };
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => document.addEventListener(ev, touch, { passive: true, capture: true }));
+    function stopAll(reason) {
+      warn.style.display = "none";
+      if (!running) return;
+      stopMic();
+      setStatus("マイクを自動で止めました");
+      showError(reason === "away"
+        ? "画面を離れて 1 分たったので，マイクを止めました。続けるときは，「はじめる」を押してください。"
+        : "10 分間操作がなかったので，マイクを止めました。続けるときは，「はじめる」を押してください。");
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      const away = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      if (away >= AUTO.awayMs && running) stopAll("away");
+      else touch();
+    });
+    setInterval(() => {
+      const now = Date.now();
+      if (!running) { warn.style.display = "none"; lastAct = now; return; }
+      if (hiddenAt) { if (now - hiddenAt >= AUTO.awayMs) stopAll("away"); return; }
+      const left = AUTO.idleMs - (now - lastAct);
+      if (left <= 0) { stopAll("idle"); return; }
+      if (left <= AUTO.warnMs) {
+        warn.textContent = "操作がないため，あと " + Math.ceil(left / 1000) + " 秒でマイクを止めます（画面に触れると続きます）";
+        warn.style.display = "block";
+      } else warn.style.display = "none";
+    }, 1000);
+  }
+
   // ---------- 初期化（上で定義したものだけを使う） ----------
   function init() {
+    autoStopSetup();
     buildEvery();
     wire();
     setHarm(true);
