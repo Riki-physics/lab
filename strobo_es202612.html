@@ -1220,7 +1220,7 @@
       video.currentTime = 1e101;
       setTimeout(() => { video.removeEventListener("durationchange", done); video.removeEventListener("timeupdate", done); ok(); }, 5000);
     });
-    await seekTo(0);
+    await Promise.race([seekTo(0), new Promise((ok) => setTimeout(ok, 1500))]);   // 頭に戻る待ちは1.5秒で打ち切る
   }
 
   /* ---------- 読み込み ---------- */
