@@ -7,3 +7,6 @@ acceleration202512.html
 tapmotion202512.html
 trigonometric202512.html
 doppler202604.html
+soundwave202612.html
+soundwave_jh202612.html
+soundwave_es202612.html
