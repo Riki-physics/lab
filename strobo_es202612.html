@@ -394,6 +394,7 @@
   let res = null, stepK = -1, playTimer = null, pngBlob = null, zoomUrl = null;
   let camStream = null, recorder = null, recParts = [], recT0 = 0, recTimer = null;
   let tl = null;                 // コマ送りタイムライン
+  let loading = false, loadGen = 0, loadSeq = 0, abortWait = null;   // 動画を読み込んでいる間は「重ねる」を押せないようにする
   let bgCache = null;            // { key, data(ImageData), canvas }
   let pick = null;               // えらぶ写真 { t, img(ImageData), W, H }
   let target = null;             // えらんだ物 { t, box }
@@ -485,40 +486,150 @@
       return st / Math.sqrt(vi * tn);
     }
 
+    /* ---- 向きの変わる物にも追従（テンプレートを回して探す）・画面の端でも探せる ---- */
+    const ANG_STEP = 6, ANG_SPAN = 18;  // 広く探すとき：予測した向き ±18° を 6° きざみ
+    const FAST_ANGS = [-15, -10, -5, 5, 10, 15];   // 軽い探索で回すとき：前の向き ±15° を 5° きざみ（候補の近くだけ）
+    const ROT_NCC = 0.9, ROT_DROP = 0.06;          // 一致度がこれより低い，または前のコマより下がったときだけ回す
+    const rad = (a) => a * Math.PI / 180;
+    function bil(Y, w, h, x, y) {
+      if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return NaN;
+      const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1), fx = x - x0, fy = y - y0;
+      return (Y[y0 * w + x0] * (1 - fx) + Y[y0 * w + x1] * fx) * (1 - fy) + (Y[y1 * w + x0] * (1 - fx) + Y[y1 * w + x1] * fx) * fy;
+    }
+    /* 向き a の楕円マスク（半径 ax, ay）と，その点でのテンプレートの値（もとの向きの画像 P から回して取る） */
+    function rotTpl(st, a) {
+      const key = Math.round(a);
+      if (st.cache && st.cache.has(key)) return st.cache.get(key);
+      const c = Math.cos(rad(key)), s = Math.sin(rad(key)), ax = st.ax, ay = st.ay, R = Math.ceil(Math.max(ax, ay));
+      const dx = [], dy = [], v = [];
+      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+        const u = c * x + s * y, w = -s * x + c * y;                 // 対象の向きでの座標
+        if ((u / ax) * (u / ax) + (w / ay) * (w / ay) > 1) continue;
+        const val = bil(st.P, st.PS, st.PS, u + st.PR, w + st.PR);
+        if (!Number.isFinite(val)) continue;
+        dx.push(x); dy.push(y); v.push(val);
+      }
+      const n = v.length; let mean = 0; for (let k = 0; k < n; k++) mean += v[k]; mean /= n;
+      const tv = new Float32Array(n); let tn = 0; for (let k = 0; k < n; k++) { tv[k] = v[k] - mean; tn += tv[k] * tv[k]; }
+      const t = { a: key, dx: Int16Array.from(dx), dy: Int16Array.from(dy), tv, tn, n, R };
+      if (!st.cache) st.cache = new Map();
+      st.cache.set(key, t);
+      return t;
+    }
+    /* NCC。画面の端にかかるときは，画面の中に入る点だけで計算（6割以上入るときだけ） */
+    const stats = { evals: 0, rot: 0, full: 0, frames: 0 };
+    function nccR(sm, t, x, y) {
+      const Y = sm.Y, w = sm.w, h = sm.h, n = t.n;
+      stats.evals += n;
+      let s = 0, s2 = 0, st = 0, ts = 0, ts2 = 0, m = 0;
+      const inside = x >= t.R && y >= t.R && x < w - t.R && y < h - t.R;
+      for (let k = 0; k < n; k++) {
+        const xx = x + t.dx[k], yy = y + t.dy[k];
+        if (!inside && (xx < 0 || yy < 0 || xx >= w || yy >= h)) continue;
+        const v = Y[yy * w + xx], tk = t.tv[k];
+        s += v; s2 += v * v; st += v * tk; ts += tk; ts2 += tk * tk; m++;
+      }
+      if (m < 0.6 * n) return -1;
+      const vi = s2 - s * s / m, ti = ts2 - ts * ts / m, cov = st - s * ts / m;
+      if (vi <= 1e-6 || ti <= 1e-6) return 0;
+      return cov / Math.sqrt(vi * ti);
+    }
+    /* 向き a の楕円の中の色ヒストグラム */
+    function histR(sm, cx, cy, hw, hh, a) {
+      const q = new Float32Array(NB * NB + 1), c = Math.cos(rad(a)), s = Math.sin(rad(a)), R = Math.ceil(Math.max(hw, hh));
+      let sum = 0;
+      for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(sm.h - 1, Math.ceil(cy + R)); y++) {
+        for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(sm.w - 1, Math.ceil(cx + R)); x++) {
+          const ox = x - cx, oy = y - cy, u = (c * ox + s * oy) / hw, v = (-s * ox + c * oy) / hh, dd = u * u + v * v;
+          if (dd >= 1) continue;
+          const i = y * sm.w + x, r = sm.R[i], g = sm.G[i], b = sm.B[i], tot = r + g + b;
+          const wgt = (1 - dd) * Math.min(1, tot / 90);
+          if (wgt <= 0) continue;
+          q[binOf(r, g, b)] += wgt; sum += wgt;
+        }
+      }
+      if (sum > 0) for (let k = 0; k < q.length; k++) q[k] /= sum;
+      return q;
+    }
+    /* 画面で使う大きさ（回った長方形を囲む四角の半分） */
+    function setBox(st) {
+      const c = Math.abs(Math.cos(rad(st.ang))), s = Math.abs(Math.sin(rad(st.ang)));
+      // 切り抜き・表示用の外接枠：傾いた長方形の角まで入るように（追跡そのものには使わない）
+      st.hw = Math.max(2, st.chw * c + st.chh * s); st.hh = Math.max(2, st.chw * s + st.chh * c);
+    }
+    /* もとの向きの画像 P（正方形）を，向き a・中心 (x, y) の所から取り直す */
+    function grabP(st, sm, x, y, a) {
+      const c = Math.cos(rad(a)), s = Math.sin(rad(a)), out = new Float32Array(st.PS * st.PS);
+      for (let v = 0; v < st.PS; v++) for (let u = 0; u < st.PS; u++) {
+        const ou = u - st.PR, ov = v - st.PR;
+        const val = bil(sm.Y, sm.w, sm.h, x + c * ou - s * ov, y + s * ou + c * ov);
+        out[v * st.PS + u] = Number.isFinite(val) ? val : NaN;
+      }
+      return out;
+    }
+    function initTpl(st, sm, x, y) {
+      st.ax = st.chw * 1.25 + 1; st.ay = st.chh * 1.25 + 1;
+      st.PR = Math.ceil(Math.max(st.ax, st.ay)) + 2; st.PS = 2 * st.PR + 1;
+      st.P = grabP(st, sm, x, y, 0);
+      { let m = 0, c = 0; for (let k = 0; k < st.P.length; k++) if (Number.isFinite(st.P[k])) { m += st.P[k]; c++; }
+        m = c ? m / c : 0; for (let k = 0; k < st.P.length; k++) if (!Number.isFinite(st.P[k])) st.P[k] = m; }   // 画面の外は平均の明るさで埋める
+      st.P0 = Float32Array.from(st.P); st.cache = new Map();
+      st.hist = histR(sm, x, y, st.chw, st.chh, 0);
+    }
+
     /* 追跡の始まり：d は RGBA（W×H），box は {cx, cy, hw, hh}（もとの画素），i はコマ番号 */
     function create(d, W, H, box, i) {
       const f = Math.max(1, Math.floor(Math.max(box.hw, box.hh) * 2 / TSIZE));
       const sm = down(d, W, H, f);
-      const st = { W, H, f, hw: Math.max(2, box.hw / f), hh: Math.max(2, box.hh / f), pts: [] };
-      st.m = tplMask(st.hw, st.hh, sm.w);
-      const x = clamp(Math.round(box.cx / f), st.m.rx, sm.w - 1 - st.m.rx), y = clamp(Math.round(box.cy / f), st.m.ry, sm.h - 1 - st.m.ry);
-      const t = sample(sm, st.m, x, y);
-      st.tv = t.v; st.tn = t.norm; st.tv0 = Float32Array.from(t.v); st.tn0 = t.norm;
-      st.hist = hist(sm, box.cx / f, box.cy / f, st.hw, st.hh);
-      st.pts.push({ i, x: box.cx / f, y: box.cy / f });
+      const st = { W, H, f, chw: Math.max(2, box.hw / f), chh: Math.max(2, box.hh / f), ang: 0, pts: [] };
+      stats.evals = 0; stats.rot = 0; stats.full = 0; stats.frames = 0;
+      setBox(st);
+      initTpl(st, sm, box.cx / f, box.cy / f);
+      st.pts.push({ i, x: box.cx / f, y: box.cy / f, a: 0 });
       return st;
     }
     function predict(st, i) {
       const p = st.pts, a = p[p.length - 1];
-      if (p.length < 2) return { x: a.x, y: a.y, r: Math.max(3 * Math.max(st.hw, st.hh), 0.12 * Math.max(st.W, st.H) / st.f), spd: 0 };
+      const sz = Math.max(st.chw, st.chh);
+      if (p.length < 2) return { x: a.x, y: a.y, a: a.a, r: Math.max(3 * sz, 0.12 * Math.max(st.W, st.H) / st.f), spd: 0 };
       const b = p[p.length - 2], g1 = Math.max(1, a.i - b.i), vx = (a.x - b.x) / g1, vy = (a.y - b.y) / g1, k = i - a.i;
       let ax = 0, ay = 0;
       if (p.length >= 3) { const c = p[p.length - 3], g2 = Math.max(1, b.i - c.i); ax = (vx - (b.x - c.x) / g2) * 0.7; ay = (vy - (b.y - c.y) / g2) * 0.7; }
-      const spd = Math.hypot(vx, vy) * k, sz = Math.max(st.hw, st.hh);
-      return { x: a.x + (vx + ax) * k + 0.5 * (ax) * k * (k - 1), y: a.y + (vy + ay) * k + 0.5 * ay * k * (k - 1), r: Math.max(1.6 * sz, 0.45 * spd + 1.0 * sz, 6) * Math.max(1, k * 0.8), spd };
+      if (k > 3) { ax = 0; ay = 0; }   // 長く見失ったあとは等速で予測（加速度の外挿が発散するため）
+      let da = a.a - b.a; da = (((da % 360) + 540) % 360) - 180;
+      const spd = Math.hypot(vx, vy) * k;
+      const kk = Math.min(3, Math.max(1, k * 0.8));
+      // 軽い探索：前の2コマの速さ（3コマあれば加速度も，減らさずに）で次の位置を予測し，
+      // これまでの予測のはずれ（perr）から決めた狭い範囲だけを探す。広い探索はもとのまま
+      let fx = a.x + vx * k, fy = a.y + vy * k;
+      const nr = p.length - (st.reIdx || 0);   // 指し直してからの点の数
+      if (nr >= 3 && k <= 3) { const ux = ax / 0.7, uy = ay / 0.7; fx += ux * k + 0.5 * ux * k * (k - 1); fy += uy * k + 0.5 * uy * k * (k - 1); }
+      const rFull = Math.max(1.6 * sz, 0.45 * spd + 1.0 * sz, 6) * kk;
+      const rs = (st.perr !== undefined && nr >= 3) ? Math.min(rFull, Math.max(0.6 * sz, 2.5 * st.perr * kk + 0.4 * sz, 3)) : null;   // 広い探索の窓より大きくしない
+      return { x: a.x + (vx + ax) * k + 0.5 * ax * k * (k - 1), y: a.y + (vy + ay) * k + 0.5 * ay * k * (k - 1), a: a.a + 0.7 * (da / g1) * k, r: rFull, rs, fx, fy, acc: nr >= 3 && k <= 3, om: da / g1, spd };
     }
-
-    /* 探索窓の中で最もよい位置。返す座標は縮小画像の座標 */
-    function search(st, sm, pr) {
-      const m = st.m, r = pr.r;
-      const x0 = Math.max(m.rx, Math.floor(pr.x - r)), x1 = Math.min(sm.w - 1 - m.rx, Math.ceil(pr.x + r));
-      const y0 = Math.max(m.ry, Math.floor(pr.y - r)), y1 = Math.min(sm.h - 1 - m.ry, Math.ceil(pr.y + r));
+    /* 探索窓・向きの範囲の中で最もよい位置と向き */
+    function search(st, sm, pr, span) {
+      const r = pr.r, sp = span === undefined ? ANG_SPAN : span;
+      const x0 = Math.max(0, Math.floor(pr.x - r)), x1 = Math.min(sm.w - 1, Math.ceil(pr.x + r));
+      const y0 = Math.max(0, Math.floor(pr.y - r)), y1 = Math.min(sm.h - 1, Math.ceil(pr.y + r));
       if (x1 < x0 || y1 < y0) return null;
-      const step = (x1 - x0 + 1) * (y1 - y0 + 1) > 5000 ? 2 : 1;
-      const cand = [];
-      for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) cand.push({ x, y, c: nccAt(sm, m, st.tv, st.tn, x, y) });
-      cand.sort((a, b) => b.c - a.c);
-      const pick = [], sep = Math.max(2, Math.min(st.hw, st.hh));
+      const angs = []; for (let a = -sp; a <= sp + 1e-9; a += ANG_STEP) angs.push(pr.a + a);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const step = Math.max(area > 5000 ? 2 : 1, Math.min(Math.max(2, Math.floor(Math.min(st.chw, st.chh) / 2)), Math.ceil(Math.sqrt(area * angs.length / 60000))));   // 広すぎる窓では間引く（対象の大きさの半分まで）
+      const cand = [], KEEP = 400;   // 上位だけを残す（大きな探索窓でもメモリを使いすぎない）
+      let cmin = -Infinity;
+      for (const a of angs) {
+        const t = rotTpl(st, a);
+        for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) {
+          const v = nccR(sm, t, x, y);
+          if (cand.length >= KEEP && v <= cmin) continue;
+          cand.push({ x, y, a: t.a, c: v });
+          if (cand.length > 2 * KEEP) { cand.sort((p, q) => q.c - p.c); cand.length = KEEP; cmin = cand[KEEP - 1].c; }
+        }
+      }
+      cand.sort((p, q) => q.c - p.c);
+      const pick = [], sep = Math.max(2, Math.min(st.chw, st.chh));
       for (const c of cand) {
         if (pick.length >= 6 || c.c < cand[0].c - 0.45) break;
         if (pick.every((p) => Math.abs(p.x - c.x) > sep || Math.abs(p.y - c.y) > sep)) pick.push(c);
@@ -526,56 +637,129 @@
       let best = null;
       for (const c0 of pick) {
         let c = c0;
-        if (step > 1) for (let yy = -1; yy <= 1; yy++) for (let xx = -1; xx <= 1; xx++) { const v = nccAt(sm, m, st.tv, st.tn, c0.x + xx, c0.y + yy); if (v > c.c) c = { x: c0.x + xx, y: c0.y + yy, c: v }; }
-        const col = bhatta(st.hist, hist(sm, c.x, c.y, st.hw, st.hh));
+        const t = rotTpl(st, c0.a);
+        const hs = step - 1;
+        if (step > 1) for (let yy = -hs; yy <= hs; yy++) for (let xx = -hs; xx <= hs; xx++) { const v = nccR(sm, t, c0.x + xx, c0.y + yy); if (v > c.c) c = { x: c0.x + xx, y: c0.y + yy, a: c0.a, c: v }; }
+        // 向きを 2° きざみで細かく
+        for (const da of [-4, -2, 2, 4]) { const v = nccR(sm, rotTpl(st, c.a + da), c.x, c.y); if (v > c.c) c = { x: c.x, y: c.y, a: Math.round(c.a + da), c: v }; }
+        const col = bhatta(st.hist, histR(sm, c.x, c.y, st.chw, st.chh, c.a));
         const dist = Math.hypot(c.x - pr.x, c.y - pr.y) / Math.max(1, r);
         const score = 0.6 * Math.max(0, c.c) + 0.4 * col - 0.12 * dist * dist;
-        if (!best || score > best.score) best = { x: c.x, y: c.y, ncc: c.c, col, score };
+        if (!best || score > best.score) best = { x: c.x, y: c.y, a: c.a, ncc: c.c, col, score };
       }
       if (!best) return null;
-      // 放物線で画素より細かい位置に
+      const t = rotTpl(st, best.a);
       const fx = (a, b, c) => { const den = a - 2 * b + c; return den < 0 ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0; };
-      const cl = nccAt(sm, m, st.tv, st.tn, best.x - 1, best.y), cr = nccAt(sm, m, st.tv, st.tn, best.x + 1, best.y);
-      const cu = nccAt(sm, m, st.tv, st.tn, best.x, best.y - 1), cd = nccAt(sm, m, st.tv, st.tn, best.x, best.y + 1);
+      const cl = nccR(sm, t, best.x - 1, best.y), cr = nccR(sm, t, best.x + 1, best.y);
+      const cu = nccR(sm, t, best.x, best.y - 1), cd = nccR(sm, t, best.x, best.y + 1);
       best.sx = best.x + (cl > -1 && cr > -1 ? fx(cl, best.ncc, cr) : 0);
       best.sy = best.y + (cu > -1 && cd > -1 ? fx(cu, best.ncc, cd) : 0);
       return best;
     }
-    function learn(st, sm, x, y, rate) {
-      const t = sample(sm, st.m, x, y);
-      for (let k = 0; k < t.v.length; k++) st.tv[k] = (1 - rate) * st.tv[k] + rate * t.v[k];
-      let nn = 0; for (let k = 0; k < st.tv.length; k++) nn += st.tv[k] * st.tv[k]; st.tn = nn;
-      const q = hist(sm, x, y, st.hw, st.hh);
-      for (let k = 0; k < q.length; k++) st.hist[k] = (1 - rate * 0.5) * st.hist[k] + rate * 0.5 * q[k];
+    /* 軽い探索：まず予測した向き 1 つで位置を探し，一致度が低い・下がったときだけ候補の近くで ±15° 回す */
+    function searchFast(st, sm, pr) {
+      const r = pr.rs || pr.r, cx = pr.rs ? pr.fx : pr.x, cy = pr.rs ? pr.fy : pr.y;
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(sm.w - 1, Math.ceil(cx + r));
+      const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(sm.h - 1, Math.ceil(cy + r));
+      if (x1 < x0 || y1 < y0) return null;
+      const step = (x1 - x0 + 1) * (y1 - y0 + 1) > 2500 ? 2 : 1;
+      const t0 = rotTpl(st, pr.a), cand = [];
+      for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) cand.push({ x, y, a: t0.a, c: nccR(sm, t0, x, y) });
+      cand.sort((p, q) => q.c - p.c);
+      const pick = [], sep = Math.max(2, Math.min(st.chw, st.chh));
+      for (const c of cand) {
+        if (pick.length >= 3 || c.c < cand[0].c - 0.45) break;
+        if (pick.every((p) => Math.abs(p.x - c.x) > sep || Math.abs(p.y - c.y) > sep)) pick.push(c);
+      }
+      if (!pick.length) return null;
+      if (step > 1) for (let j = 0; j < pick.length; j++) { const c0 = pick[j]; let c = c0;
+        for (let yy = -1; yy <= 1; yy++) for (let xx = -1; xx <= 1; xx++) { const v = nccR(sm, t0, c0.x + xx, c0.y + yy); if (v > c.c) c = { x: c0.x + xx, y: c0.y + yy, a: c0.a, c: v }; }
+        pick[j] = c; }
+      pick.sort((p, q) => q.c - p.c);
+      const need = pick[0].c < ROT_NCC || (st.lastNcc !== undefined && pick[0].c < st.lastNcc - ROT_DROP) || Math.abs(pr.om || 0) >= 1;   // 回り続けている物（1コマ1°以上）も回して探す
+      if (need) {
+        stats.rot++;
+        for (let j = 0; j < pick.length; j++) {
+          let c = pick[j];
+          for (const da of FAST_ANGS) {
+            const t = rotTpl(st, pr.a + da);
+            for (let yy = -2; yy <= 2; yy++) for (let xx = -2; xx <= 2; xx++) { const v = nccR(sm, t, pick[j].x + xx, pick[j].y + yy); if (v > c.c) c = { x: pick[j].x + xx, y: pick[j].y + yy, a: t.a, c: v }; }
+          }
+          pick[j] = c;
+        }
+      }
+      return finish(st, sm, pr, r, pick);
+    }
+    /* 候補の向きを ±2°（回したときは ±4° も）で細かくして，色と距離を合わせた点数で選ぶ */
+    function finish(st, sm, pr, r, pick) {
+      let best = null;
+      for (const c0 of pick) {
+        let c = c0;
+        for (const da of [-4, -2, 2, 4]) { const v = nccR(sm, rotTpl(st, c.a + da), c.x, c.y); if (v > c.c) c = { x: c.x, y: c.y, a: Math.round(c.a + da), c: v }; }
+        const col = bhatta(st.hist, histR(sm, c.x, c.y, st.chw, st.chh, c.a));
+        const dist = Math.hypot(c.x - pr.x, c.y - pr.y) / Math.max(1, pr.r);
+        const score = 0.6 * Math.max(0, c.c) + 0.4 * col - 0.12 * dist * dist;
+        if (!best || score > best.score) best = { x: c.x, y: c.y, a: c.a, ncc: c.c, col, score };
+      }
+      if (!best) return null;
+      const t = rotTpl(st, best.a);
+      const fx = (a, b, c) => { const den = a - 2 * b + c; return den < 0 ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0; };
+      const cl = nccR(sm, t, best.x - 1, best.y), cr = nccR(sm, t, best.x + 1, best.y);
+      const cu = nccR(sm, t, best.x, best.y - 1), cd = nccR(sm, t, best.x, best.y + 1);
+      best.sx = best.x + (cl > -1 && cr > -1 ? fx(cl, best.ncc, cr) : 0);
+      best.sy = best.y + (cu > -1 && cd > -1 ? fx(cu, best.ncc, cd) : 0);
+      return best;
+    }
+    function learn(st, sm, x, y, a, rate) {
+      const q = grabP(st, sm, x, y, a);
+      for (let k = 0; k < st.P.length; k++) if (Number.isFinite(q[k])) st.P[k] = (1 - rate) * st.P[k] + rate * q[k];
+      st.cache = new Map();
+      const h = histR(sm, x, y, st.chw, st.chh, a);
+      for (let k = 0; k < h.length; k++) st.hist[k] = (1 - rate * 0.5) * st.hist[k] + rate * 0.5 * h[k];
+      // はじめの形から離れすぎたら戻す
+      let mp = 0, m0 = 0; const n = st.P.length;
+      for (let k = 0; k < n; k++) { mp += st.P[k]; m0 += st.P0[k]; } mp /= n; m0 /= n;
+      let s = 0, s1 = 0, s2 = 0; for (let k = 0; k < n; k++) { const u = st.P[k] - mp, v = st.P0[k] - m0; s += u * v; s1 += u * u; s2 += v * v; }
+      if (s / Math.sqrt(s1 * s2 + 1e-9) < 0.6) { st.P.set(st.P0); st.cache = new Map(); }
     }
 
-    /* 次のコマ i を探す。{x, y（もとの画素）, ncc, col, score, lost} */
+    /* 次のコマ i を探す。{x, y（もとの画素）, ang, ncc, col, score, lost} */
     function next(st, d, i) {
       const sm = down(d, st.W, st.H, st.f), pr = predict(st, i);
-      const b = search(st, sm, pr);
+      stats.frames++;
+      const okFast = (q) => q && q.ncc >= 0.6 && q.col >= 0.6 && q.score >= 0.62 && (st.lastNcc === undefined || q.ncc >= st.lastNcc - 0.1) && (!pr.rs || Math.hypot(q.x - pr.fx, q.y - pr.fy) < 0.85 * pr.rs);
+      let b = searchFast(st, sm, pr);
+      if (!okFast(b)) { stats.full++; b = search(st, sm, pr); }   // 軽い探索で自信がないときは，広い探索（もとの方式）でやり直す
       if (!b || b.ncc < LOST_NCC || b.col < LOST_COL || b.score < LOST_SCORE) {
-        return { lost: true, x: pr.x * st.f, y: pr.y * st.f, ncc: b ? b.ncc : 0, col: b ? b.col : 0, score: b ? b.score : 0 };
+        // 見失いそうなときだけ，向きを ±60° に広げて探し直す（きびしめの基準で受け入れる）
+        const b2 = search(st, sm, pr, 60);
+        if (b2 && b2.ncc >= 0.6 && b2.col >= 0.6 && b2.score >= 0.62) b = b2;
       }
-      st.pts.push({ i, x: b.sx, y: b.sy });
-      // テンプレートはゆっくり更新（はじめの形から離れすぎないように）
-      if (b.ncc > 0.7 && b.col > 0.6) {
-        learn(st, sm, b.x, b.y, 0.12);
-        let s = 0; for (let k = 0; k < st.tv.length; k++) s += st.tv[k] * st.tv0[k];
-        if (s / Math.sqrt(st.tn * st.tn0 + 1e-9) < 0.6) { st.tv.set(st.tv0); st.tn = st.tn0; }
+      if (!b || b.ncc < LOST_NCC || b.col < LOST_COL || b.score < LOST_SCORE) {
+        return { lost: true, x: pr.x * st.f, y: pr.y * st.f, ang: pr.a, ncc: b ? b.ncc : 0, col: b ? b.col : 0, score: b ? b.score : 0 };
       }
-      return { lost: false, x: b.sx * st.f, y: b.sy * st.f, ncc: b.ncc, col: b.col, score: b.score };
+      st.ang = b.a; setBox(st);
+      if (pr.acc) { const e = Math.hypot(b.sx - pr.fx, b.sy - pr.fy) / Math.max(1, i - st.pts[st.pts.length - 1].i);   // 予測のはずれ（1コマあたり。3点そろってから測る）
+        st.perr = st.perr === undefined ? e : Math.max(e, 0.6 * st.perr + 0.4 * e); }
+      st.lastNcc = b.ncc;
+      st.pts.push({ i, x: b.sx, y: b.sy, a: b.a });
+      if (b.ncc > 0.7 && b.col > 0.6) learn(st, sm, b.x, b.y, b.a, 0.12);
+      return { lost: false, x: b.sx * st.f, y: b.sy * st.f, ang: b.a, ncc: b.ncc, col: b.col, score: b.score };
     }
-    /* 見失ったあと，本人が指した位置 (x, y) から続ける。近くに対象が見えればそこへ合わせる */
+    /* 見失ったあと，本人が指した位置 (x, y) から続ける。向きは広く（±60°）探す */
     function reinit(st, d, i, x, y, box) {
       const sm = down(d, st.W, st.H, st.f);
-      if (box) { st.hw = Math.max(2, box.hw / st.f); st.hh = Math.max(2, box.hh / st.f); st.m = tplMask(st.hw, st.hh, sm.w); const t = sample(sm, st.m, clamp(Math.round(x / st.f), st.m.rx, sm.w - 1 - st.m.rx), clamp(Math.round(y / st.f), st.m.ry, sm.h - 1 - st.m.ry)); st.tv = t.v; st.tn = t.norm; st.tv0 = Float32Array.from(t.v); st.tn0 = t.norm; st.hist = hist(sm, x / st.f, y / st.f, st.hw, st.hh); }
-      const pr = { x: x / st.f, y: y / st.f, r: Math.max(3, 0.6 * Math.max(st.hw, st.hh)) };
-      const b = search(st, sm, pr);
-      let px = x / st.f, py = y / st.f, seen = false;
-      if (b && b.ncc > 0.6 && b.col > 0.5) { px = b.sx; py = b.sy; seen = true; learn(st, sm, b.x, b.y, 0.3); }
-      // 速さは前の点との差から引きつぐ（隠れていたコマも，指した位置を使う）
-      st.pts.push({ i, x: px, y: py });
-      return { x: px * st.f, y: py * st.f, seen };
+      if (box) { st.chw = Math.max(2, box.hw / st.f); st.chh = Math.max(2, box.hh / st.f); st.ang = 0; initTpl(st, sm, x / st.f, y / st.f); setBox(st); }
+      const last = st.pts[st.pts.length - 1];
+      const pr = { x: x / st.f, y: y / st.f, a: box ? 0 : (last ? last.a : st.ang), r: Math.max(3, 0.6 * Math.max(st.chw, st.chh)) };
+      const b = search(st, sm, pr, box ? 0 : 60);
+      let px = x / st.f, py = y / st.f, pa = pr.a, seen = false;
+      if (b && b.ncc > 0.6 && b.col > 0.5) { px = b.sx; py = b.sy; pa = b.a; seen = true; learn(st, sm, b.x, b.y, b.a, 0.3); }
+      st.ang = pa; setBox(st);
+      st.perr = undefined; st.lastNcc = undefined;   // 指し直したあとは，しばらく広い探索で
+      st.pts.push({ i, x: px, y: py, a: pa });
+      st.reIdx = st.pts.length - 1;
+      return { x: px * st.f, y: py * st.f, ang: pa, seen };
     }
 
     /* タップした所から対象の大きさを推定。bg（RGBA，なければ null）との差のかたまり，だめなら色の近い範囲 */
@@ -725,7 +909,7 @@
       cv.addEventListener("pointercancel", () => { start = null; });
     }
 
-    return { down, hist, bhatta, binOf, create, next, reinit, predict, estimateBox, cutout, project, velocities, fit, attachPicker, LOST_NCC, LOST_COL, LOST_SCORE };
+    return { stats, down, hist, bhatta, binOf, create, next, reinit, predict, estimateBox, cutout, project, velocities, fit, attachPicker, LOST_NCC, LOST_COL, LOST_SCORE };
   })();
   /* ==== 追跡エンジン ここまで ==== */
 
@@ -918,8 +1102,9 @@
       range,
       setRange(a, b) {    // 数値の入力から（旗を付ける）
         if (!dur) return;
-        if (Number.isFinite(a)) { t[0] = kOf(a) / fps(); set[0] = true; }
-        if (Number.isFinite(b)) { t[1] = kOf(b) / fps(); set[1] = true; }
+        const kNear = (tt) => ck01(Math.round(tt * fps()));   // 手で打った時刻はいちばん近いコマへ
+        if (Number.isFinite(a)) { t[0] = kNear(a) / fps(); set[0] = true; }
+        if (Number.isFinite(b)) { t[1] = kNear(b) / fps(); set[1] = true; }
         if (set[0] && set[1] && t[1] < t[0]) { const x = t[0]; t[0] = t[1]; t[1] = x; }
         draw();
       },
@@ -1039,8 +1224,16 @@
   }
 
   /* ---------- 読み込み ---------- */
-  async function loadFile(file, hintFps) {
+  async function loadFile(...args) {
+    if (!args[0] || busy) return;
+    loadGen++;                     // 重ねて選んだ動画の読み込みが全部終わるまでは押せないままにする
+    loading = true; $("runBtn").disabled = true; $("runBtn").classList.remove("tl-ready");
+    try { await loadFile0(...args); } finally { if (--loadGen === 0) { loading = false; update(); if (duration) schedulePick(); } }
+  }
+  async function loadFile0(file, hintFps) {
     if (!file || busy) return;
+    const my = ++loadSeq;          // いちばん新しく選んだ動画の読み込みだけが画面を変える
+    if (abortWait) abortWait();
     srcFile = file;
     if (srcUrl) URL.revokeObjectURL(srcUrl);
     srcUrl = URL.createObjectURL(file);
@@ -1049,13 +1242,31 @@
     msg("loadMsg", "動画を読みこんでいるよ。少し待ってね。", ""); $("loadMsg").classList.remove("hidden");
     video.src = srcUrl; video.classList.remove("hidden");
     try {
-      await new Promise((ok, ng) => { video.onloadedmetadata = ok; video.onerror = () => ng(new Error("x")); });
-    } catch (e) { msg("loadMsg", "この動画は開けなかったよ。ちがう動画でためしてね。", "err"); return; }
+      await new Promise((ok, ng) => {   // 30秒たっても情報が読めなければ打ち切る
+        let tm = 0;
+        const done = () => { clearTimeout(tm); if (abortWait === stop) abortWait = null; };
+        const stop = () => { done(); ng(new Error("別の動画を選びました")); };
+        tm = setTimeout(() => { done(); if (video.readyState >= 1) ok(); else ng(new Error("動画の情報を読み込めませんでした（30秒たっても終わらないため打ち切りました）。別の動画を選んでください")); }, 30000);
+        abortWait = stop;              // 次に別の動画を選んだら，この待ちをすぐ打ち切る
+        video.onloadedmetadata = () => { done(); ok(); };
+        video.onerror = () => { done(); ng(new Error("この動画はこのブラウザで開けません")); };
+      });
+    } catch (e) {
+      if (my !== loadSeq) return;     // そのあいだに別の動画を選んだ
+      video.onloadedmetadata = null; video.onerror = null; video.removeAttribute("src"); video.load();
+      if (srcUrl) { URL.revokeObjectURL(srcUrl); srcUrl = null; }
+      srcFile = null; duration = 0; tl.load(0);   // 開けなかった動画の前の設定で「重ねる」を押せないようにする
+      enableCard(2, false); enableCard(3, false); video.classList.add("hidden");
+      msg("loadMsg", /30秒/.test(e.message) ? "この動画は読みこめなかったよ。ちがう動画でためしてね。" : "この動画は開けなかったよ。ちがう動画でためしてね。", "err"); return;
+    }
+    if (my !== loadSeq) return;
     await fixDuration();
+    if (my !== loadSeq) return;
     duration = video.duration;
     let fps = hintFps > 0 ? snapFps(hintFps) : null, how = fps ? "カメラの設定" : "";
     if (!fps) { try { const f = await fpsFromContainer(file); if (f) { fps = snapFps(f); how = "ファイルの記録"; } } catch (e) {} }
-    if (!fps) { const m = await fpsByPlayback(); if (m) { fps = snapFps(m); how = "再生して測定"; } }
+    if (my !== loadSeq) return;
+    if (!fps) { const m = await fpsByPlayback(); if (my !== loadSeq) return; if (m) { fps = snapFps(m); how = "再生して測定"; } }
     if (!fps) { fps = 30; how = "読み取れないため仮の値"; }
     fileFps = fps;
     $("tCap").value = fpsText(fps);
@@ -1077,16 +1288,19 @@
     const fps = fileFps || cap;
     const stepV = n / fps, dt = n / cap;
     const a = Math.max(0, Math.min(t0, duration)), b = Math.max(a, Math.min(t1, duration));
-    const all = b > a ? Math.floor((b - a) / stepV + 1e-6) + 1 : 0;
+    // コマ番号で数える（最後のコマの始まりは (コマ数−1)/fps。動画の長さそのものの時刻にはコマがない）
+    const nFr = Math.max(1, Math.floor(duration * fps + 1e-6)), kOf = (t) => Math.max(0, Math.min(nFr - 1, Math.floor(t * fps + 1e-3)));
+    const k0 = kOf(a), k1 = kOf(b);
+    const all = b > a && k1 > k0 ? Math.floor((k1 - k0) / n) + 1 : 0;
     const maxN = Math.max(2, Math.round(parseFloat($("tMax").value) || 40));
-    return { cap, fps, n, stepV, dt, t0: a, t1: b, all, count: Math.min(all, maxN), maxN, th: Math.max(1, parseFloat($("tTh").value) || 40) };
+    return { cap, fps, n, k0, stepV, dt, t0: a, t1: b, all, count: Math.min(all, maxN), maxN, th: Math.max(1, parseFloat($("tTh").value) || 40) };
   }
   function update() {
     const s = settings();
     const cap = s.cap;
     ["0.1", "0.2", "0.5"].forEach((v, i) => { $("lab" + i).textContent = fmtDt(Math.max(1, Math.round(parseFloat(v) * cap)) / cap) + "秒ごと"; });
     $("tT0").value = duration ? fmt(s.t0, 2) : ""; $("tT1").value = duration ? fmt(s.t1, 2) : "";
-    $("runBtn").disabled = busy || !duration || s.count < 2;
+    $("runBtn").disabled = loading || busy || !duration || s.count < 2;
     const both = tl && tl.range().both;
     $("runBtn").textContent = both ? "この所で かさねる！" : "かさねる！";
     $("runBtn").classList.toggle("tl-ready", !!both && !busy && !res && s.count >= 2);
@@ -1102,7 +1316,7 @@
 
   /* ---------- 重ね写しをつくる ---------- */
   async function grab(t, W, H) { await seekTo(t); wctx.drawImage(video, 0, 0, W, H); return wctx.getImageData(0, 0, W, H); }
-  const frameTime = (s, i) => Math.max(0, Math.min(s.t0 + i * s.stepV + 0.5 / s.fps, duration - 0.5 / s.fps));
+  const frameTime = (s, i) => Math.max(0, Math.min((s.k0 + i * s.n + 0.5) / s.fps, duration - 0.5 / s.fps));
   function medianOf(list, W, H) {
     const n = list.length, out = new ImageData(W, H), o = out.data, a = new Uint8Array(n);
     for (let p = 0; p < o.length; p += 4) {
@@ -1170,7 +1384,7 @@
   /* ---------- 動く物をえらぶ（③の写真） ---------- */
   function schedulePick() { clearTimeout(pickTimer); pickTimer = setTimeout(refreshPick, 250); }
   async function refreshPick() {
-    if (!duration || busy) return;
+    if (!duration || busy || loading) return;
     const s = settings(), t = frameTime(s, 0);
     if (pick && Math.abs(pick.t - t) < 1e-6) { drawPick(); return; }
     if (pickBusy) { schedulePick(); return; }
@@ -1224,11 +1438,13 @@
   }
 
   async function build() {
+    if (loading) return;
     const s = settings();
     if (s.count < 2 || busy) return;
     const tgt = omode() === "target";
     if (tgt && (!target || Math.abs(target.t - frameTime(s, 0)) > 1e-6)) { msg("runMsg", "さきに，上の写真で 動く物を ゆびで さわってね。", "err"); schedulePick(); return; }
     busy = true; update(); stopPlay(); video.pause(); if (tl) tl.stop();
+    if (tgt) msg("pickMsg", "おいかけているよ……");   // 前の回の「やめたよ」を残さない
     const { W, H } = dims();
     work.width = W; work.height = H;
     try {
@@ -1252,7 +1468,7 @@
               $("lostRow").classList.add("hidden");
               if (a.quit) quit = true;
               else if (!a.skip) { const q = TRK.reinit(st, img.data, i, a.x, a.y); pos = { x: q.x, y: q.y }; }
-              msg("pickMsg", "つづきを おいかけているよ……");
+              msg("pickMsg", quit ? "ここで おいかけるのを やめたよ。" : "つづきを おいかけているよ……");
             }
           }
         }
@@ -1266,12 +1482,13 @@
       showStep(s.count - 1);
       makePng();
       if (pick) drawPick();
-      if (tgt) msg("pickMsg", "おいかけ おわったよ。", "ok");
+      if (tgt) msg("pickMsg", quit ? "ここで おいかけるのを やめたよ。" : "おいかけ おわったよ。", "ok");
       $("viewBox").classList.remove("hidden"); $("viewEmpty").classList.add("hidden"); enableCard(4, true);
       msg("runMsg", s.all > s.count ? "できたよ！　でも写真が多すぎたので，始めの" + s.count + "まいだけかさねたよ。②の「✓ ここから」「✓ ここまで」で，動いている所だけにしてみよう。" : "できたよ！　④で見てみよう。", "ok");
       $("card4").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) {
       msg("runMsg", "うまくかさねられなかったよ。もう一度ためしてね。", "err");
+      if (tgt) msg("pickMsg", "とちゅうで とまったよ。", "err");   // 「おいかけているよ」を残さない
       if (window.console) console.error(e);
     } finally { busy = false; lostWait = null; $("lostRow").classList.add("hidden"); update(); }
   }
