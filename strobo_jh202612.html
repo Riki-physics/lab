@@ -405,6 +405,14 @@
             <button class="btn small" id="tsvBtn" type="button">表をコピー（表計算ソフトに貼れる形）</button>
             <button class="btn small" id="mPngBtn" type="button">目印入りの写真を保存</button>
           </div>
+          <div class="btn-row" style="margin-top:8px">
+            <span style="font-size:0.88rem;color:var(--muted)">表をファイルで保存：</span>
+            <button class="btn small" id="xlsxBtn" type="button">Excel（.xlsx）</button>
+            <button class="btn small" id="numbersBtn" type="button">Numbers（.xlsx）</button>
+            <button class="btn small" id="csvBtn" type="button">CSV（.csv）</button>
+            <button class="btn small" id="tsvFileBtn" type="button">TSV（.tsv）</button>
+            <button class="btn small" id="jsonBtn" type="button">JSON（.json）</button>
+          </div>
           <p class="note" id="copyMsg"></p>
         </div>
         <div>
@@ -2038,6 +2046,137 @@
     intervals().forEach((r) => rows.push([r.i + "→" + (r.i + 1), fmt(r.t, 3), fmt(r.d, 2), fmt(r.v, 2)]));
     return rows.map((r) => r.join("\t")).join("\n");
   }
+
+  /* ---------- 表をファイルで保存（Excel・Numbers 用・CSV・TSV・JSON。202612 の高校版と同じ部品） ---------- */
+  /* [save-pure-begin] 画面に依存しない部分（点検のときはここだけを取り出して動かす） */
+  const SAVE = (() => {
+    const isNum = (v) => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(String(v).trim());
+    // 数として書ける値だけ数にする（1e400 のような桁あふれや，Excel の扱えない大きさは文字のまま）
+    const okN = (n) => Number.isFinite(n) && (n === 0 || (Math.abs(n) >= 1e-307 && Math.abs(n) <= 9.99e307));
+    const num = (v) => { if (typeof v === "number") return okN(v) ? v : null; if (!isNum(v)) return null; const n = Number(String(v).trim()); return okN(n) ? n : null; };
+    const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+    // 無圧縮の zip（xlsx の入れ物）。ファイル名は英数字だけ
+    function zip(files, when) {
+      const enc = new TextEncoder(), loc = [], cen = []; let off = 0;
+      const d = when || new Date(), dd = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tt = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+      for (const f of files) {
+        const nm = enc.encode(f.name), data = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = crc32(data), sz = data.length;
+        const h = new DataView(new ArrayBuffer(30));
+        h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(10, tt, true); h.setUint16(12, dd, true);
+        h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true);
+        loc.push(new Uint8Array(h.buffer), nm, data);
+        const c = new DataView(new ArrayBuffer(46));
+        c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(12, tt, true); c.setUint16(14, dd, true);
+        c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+        cen.push(new Uint8Array(c.buffer), nm);
+        off += 30 + nm.length + sz;
+      }
+      const cs = cen.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
+      e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+      const all = [...loc, ...cen, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+      let p = 0; all.forEach((b) => { out.set(b, p); p += b.length; });
+      return out;
+    }
+    // sheets: [{ name, rows: [[セル...]], widths: [列の幅...], fmts: [列の数の表示形式...] }]。1行目は太字の見出し。数として読める値は数のセルにする
+    function xlsx(sheets, when) {
+      const ss = [], ssAt = new Map(), nf = [], addF = (c) => { if (c && !nf.includes(c)) nf.push(c); };
+      sheets.forEach((sh) => { (sh.fmts || []).forEach(addF); sh.rows.forEach((r) => r.forEach((v) => { if (v && typeof v === "object") addF(v.f); })); });
+      const sid = (s) => { if (!ssAt.has(s)) { ssAt.set(s, ss.length); ss.push(s); } return ssAt.get(s); };
+      const col = (i) => String.fromCharCode(65 + i);
+      const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', RNS = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+      const sheetXml = (sh) => {
+        let x = X + "<worksheet " + NS + ">";
+        if (sh.widths) x += "<cols>" + sh.widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join("") + "</cols>";
+        x += "<sheetData>";
+        sh.rows.forEach((r, ri) => {
+          x += '<row r="' + (ri + 1) + '">';
+          r.forEach((cell, ci) => {
+            const v = cell && typeof cell === "object" ? cell.v : cell;   // { v: 値, f: 表示形式 } も使える
+            if (v == null || String(v).trim() === "") return;
+            const n = num(v), fc = ri === 0 ? null : cell && typeof cell === "object" && cell.f ? cell.f : sh.fmts ? sh.fmts[ci] : null;
+            const ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : fc && n != null ? ' s="' + (2 + nf.indexOf(fc)) + '"' : "";
+            if (n != null) x += '<c r="' + ref + '"' + st + "><v>" + String(n) + "</v></c>";
+            else x += '<c r="' + ref + '"' + st + ' t="s"><v>' + sid(String(v)) + "</v></c>";
+          });
+          x += "</row>";
+        });
+        return x + "</sheetData></worksheet>";
+      };
+      const sheetFiles = sheets.map((sh, i) => ({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: sheetXml(sh) }));
+      const ct = X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+        + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("")
+        + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>';
+      const rels = X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+      const wb = X + "<workbook " + NS + " " + RNS + "><sheets>" + sheets.map((sh, i) => '<sheet name="' + esc(sh.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join("") + "</sheets></workbook>";
+      const n = sheets.length;
+      const wbRels = X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join("")
+        + '<Relationship Id="rId' + (n + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + '<Relationship Id="rId' + (n + 2) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>';
+      const styles = X + "<styleSheet " + NS + ">" + (nf.length ? '<numFmts count="' + nf.length + '">' + nf.map((c, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + esc(c) + '"/>').join("") + "</numFmts>" : "") + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+        + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + (2 + nf.length) + '"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        + nf.map((_, i) => '<xf numFmtId="' + (164 + i) + '" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>').join("") + "</cellXfs>"
+        + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+      const sst = X + "<sst " + NS + ' uniqueCount="' + ss.length + '">' + ss.map((s) => '<si><t xml:space="preserve">' + esc(s) + "</t></si>").join("") + "</sst>";
+      return zip([{ name: "[Content_Types].xml", data: ct }, { name: "_rels/.rels", data: rels }, { name: "xl/workbook.xml", data: wb }, { name: "xl/_rels/workbook.xml.rels", data: wbRels },
+        ...sheetFiles, { name: "xl/styles.xml", data: styles }, { name: "xl/sharedStrings.xml", data: sst }], when);
+    }
+    const tsvText = (head, body) => [head, ...body].map((r) => r.map((v) => String(v).replace(/[\t\r\n]/g, " ")).join("\t")).join("\n");
+    return { isNum, num, crc32, zip, xlsx, tsvText };
+  })();
+  /* [save-pure-end] */
+  // 「表をコピー」と同じ列・同じ桁（区間，はじめの t，Δt 間の移動距離，平均の速さ）
+  function tableData() {
+    const k = scale(), u = k ? "cm" : "画素";
+    const head = ["区間", "t [s]（はじめ）", "Δt 間の移動距離 [" + u + "]", "平均の速さ [" + u + "/s]"];
+    const body = intervals().map((r) => [r.i + "→" + (r.i + 1), fmt(r.t, 3), fmt(r.d, 2), fmt(r.v, 2)]);
+    return { head, body, u, k };
+  }
+  function saveTable(kind) {
+    if (!res || marks.length < 2) { $("copyMsg").textContent = "保存する表がありません。先に目印を2つ以上置いてください。"; return; }
+    try {
+      const d = tableData(), s = res.s, L = parseFloat($("rulerIn").value), when = new Date();
+      const base = baseName() + "_表_" + stamp();
+      const info = {
+        app: "ストロボ写真で運動を調べる（中学生向け）", saved_at: when.toISOString(),
+        video: { file: srcFile && srcFile.name ? srcFile.name : null, fps: s.fps, capture_fps: s.cap },
+        frames: { step: s.n, dt_s: s.dt, count: s.count },
+        scale: { cm_per_px: d.k, ruler_cm: d.k ? L : null }, unit: d.u, marks: marks.length,
+      };
+      if (kind === "tsv") {
+        saveBlob(new Blob(["\uFEFF" + SAVE.tsvText(d.head, d.body) + "\n"], { type: "text/tab-separated-values;charset=utf-8" }), base + ".tsv");
+        $("copyMsg").textContent = "TSV のファイルを保存しました（表計算ソフトで開けます）。";
+      } else if (kind === "csv") {
+        const q = (v) => { const t = v == null ? "" : String(v); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        saveBlob(new Blob(["\uFEFF" + [d.head, ...d.body].map((r) => r.map(q).join(",")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), base + ".csv");
+        $("copyMsg").textContent = "CSV のファイルを保存しました（コンマ区切り。表計算ソフトで開けます）。";
+      } else if (kind === "json") {
+        const keys = ["interval", "t", "d", "v"];
+        const tbl = { columns: d.head, keys, units: ["", "s", d.u, d.u + "/s"], note: "t は区間のはじめの時刻，d は Δt あたりの移動距離，v はその区間の平均の速さ（表と同じ桁）",
+          rows: d.body.map((r) => Object.fromEntries(r.map((v, j) => { const n = j ? SAVE.num(v) : null; return [keys[j], j && n == null ? null : j ? n : String(v)]; }))) };
+        saveBlob(new Blob([JSON.stringify({ ...info, table: tbl }, null, 2) + "\n"], { type: "application/json" }), base + ".json");
+        $("copyMsg").textContent = "JSON のファイルを保存しました（表の値と，Δt・縮尺が入っています）。";
+      } else {
+        const z = (n) => String(n).padStart(2, "0"), lt = when.getFullYear() + "/" + z(when.getMonth() + 1) + "/" + z(when.getDate()) + " " + z(when.getHours()) + ":" + z(when.getMinutes());
+        const meta = [["項目", "値", "単位・説明"],
+          ["動画ファイル", info.video.file || "（なし）", ""], ["動画のコマ数", s.fps, "fps"], ["撮影時のコマ数", s.cap, "fps"],
+          ["何コマごと", s.n, "コマ"], ["Δt", { v: s.dt, f: "0.000" }, "s"], ["重ねた枚数", s.count, "枚"], ["目印の数", marks.length, "個"],
+          ["縮尺", d.k ? { v: d.k, f: "0.0000" } : "未設定", d.k ? "cm/画素" : "移動距離は画素"], ["ものさしの長さ", d.k ? L : "", "cm"],
+          ["保存した日時", lt, ""], ["作ったアプリ", info.app, ""]];
+        const bytes = SAVE.xlsx([{ name: "表", rows: [d.head, ...d.body], widths: [10, 16, 24, 20] }, { name: "設定", rows: meta, widths: [16, 24, 20] }], when);
+        saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), base + (kind === "numbers" ? "_Numbers" : "") + ".xlsx");
+        $("copyMsg").textContent = kind === "numbers" ? "Numbers 用のファイル（.xlsx）を保存しました。中身は Excel 用と同じで，Numbers でそのまま開けます。" : "Excel のファイル（.xlsx）を保存しました。Numbers でも開けます。";
+      }
+    } catch (e) { $("copyMsg").textContent = "保存できませんでした（" + (e && e.message ? e.message : e) + "）。"; }
+  }
+  function saveBlob(blob, name) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);   // iPad などで確認に時間がかかっても消えないように
+  }
   function clearResult() {
     res = null; stopPlay(); marks = []; ruler = null;
     $("viewBox").classList.add("hidden"); $("mBox").classList.add("hidden"); $("mEmpty").classList.remove("hidden");
@@ -2114,6 +2253,11 @@
       try { await navigator.clipboard.writeText(tsv()); $("copyMsg").textContent = "コピーしました。Excel・Numbers・スプレッドシートに貼り付けられます。"; }
       catch (e) { $("copyMsg").textContent = "コピーできませんでした（ブラウザの設定を確かめてください）。"; }
     });
+    $("xlsxBtn").addEventListener("click", () => saveTable("xlsx"));
+    $("numbersBtn").addEventListener("click", () => saveTable("numbers"));
+    $("csvBtn").addEventListener("click", () => saveTable("csv"));
+    $("tsvFileBtn").addEventListener("click", () => saveTable("tsv"));
+    $("jsonBtn").addEventListener("click", () => saveTable("json"));
     window.addEventListener("resize", () => { if (res) drawTape(); });
     update();
   }

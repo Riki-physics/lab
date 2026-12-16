@@ -449,6 +449,8 @@
       <div class="btn-row" style="margin-top:8px">
         <span style="font-size:0.88rem;color:var(--muted)">表をファイルで保存：</span>
         <button class="btn small" id="xlsxBtn" type="button">Excel（.xlsx）</button>
+        <button class="btn small" id="numbersBtn" type="button">Numbers（.xlsx）</button>
+        <button class="btn small" id="csvBtn" type="button">CSV（.csv）</button>
         <button class="btn small" id="tsvFileBtn" type="button">TSV（.tsv）</button>
         <button class="btn small" id="jsonBtn" type="button">JSON（.json）</button>
       </div>
@@ -2246,7 +2248,7 @@
     label([["t", true], [" [s]", false]], L + pw, ch - 4, "right");
     label([[opt.sym, true], [" [" + opt.unit + "]", false]], 6, 17, "left");
   }
-  /* ---------- 表をファイルで保存（Excel .xlsx・TSV・JSON） ---------- */
+  /* ---------- 表をファイルで保存（Excel .xlsx・Numbers 用 .xlsx・CSV・TSV・JSON） ---------- */
   /* [save-pure-begin] 画面に依存しない部分（点検のときはここだけを取り出して動かす） */
   const SAVE = (() => {
     const isNum = (v) => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(String(v).trim());
@@ -2370,6 +2372,11 @@
       if (kind === "tsv") {
         saveBlob(new Blob(["﻿" + SAVE.tsvText(d.head, d.body) + "\n"], { type: "text/tab-separated-values;charset=utf-8" }), saveBase() + ".tsv");
         $("copyMsg").textContent = "TSV のファイルを保存しました（表計算ソフトや Python で読み込めます）。";
+      } else if (kind === "csv") {
+        // CSV（コンマ区切り）。表は TSV と同じ。Excel で文字化けしないように先頭に BOM をつける
+        const q = (v) => { const t = v == null ? "" : String(v); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        saveBlob(new Blob(["\uFEFF" + [d.head, ...d.body].map((r) => r.map(q).join(",")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), saveBase() + ".csv");
+        $("copyMsg").textContent = "CSV のファイルを保存しました（コンマ区切り。表計算ソフトや Python で読み込めます）。";
       } else if (kind === "json") {
         const keys = ["t", "x", "h", "v_x", "v_h", "v", "K", "U", "E"];
         const tbl = { columns: d.head, keys, units: ["s", d.u, d.u, d.u + "/s", d.u + "/s", d.u + "/s", "J", "J", "J"], note: "t・x・h は追った値の全桁（手で直したセルは入れた値のまま。数でないものは文字）。x は最初の点から右向き，h は基準から上向き",
@@ -2393,8 +2400,8 @@
           ["表を手で直した", yes(info.table_edited_by_hand), ""], ["使ったコマ（コマ目）", fr.used.join(", "), ""], ["保存した日時", localTime(info.saved_at), ""], ["作ったアプリ", info.app, ""]];
         const fm = "0.0000";
         const bytes = SAVE.xlsx([{ name: "表", rows: [d.head, ...d.body], widths: [10, 12, 12, 13, 13, 12, 12, 12, 12], fmts: [null, null, null, "0.000", "0.000", "0.000", fm, fm, fm] }, { name: "設定", rows: meta, widths: [20, 30, 34] }]);
-        saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), saveBase() + ".xlsx");
-        $("copyMsg").textContent = "Excel のファイル（.xlsx）を保存しました。Numbers でも開けます。";
+        saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), saveBase() + (kind === "numbers" ? "_Numbers" : "") + ".xlsx");
+        $("copyMsg").textContent = kind === "numbers" ? "Numbers 用のファイル（.xlsx）を保存しました。中身は Excel 用と同じで，Numbers でそのまま開けます。" : "Excel のファイル（.xlsx）を保存しました。Numbers でも開けます。";
       }
     } catch (e) { $("copyMsg").textContent = "保存できませんでした（" + (e && e.message ? e.message : e) + "）。"; }
   }
@@ -2509,6 +2516,8 @@
       catch (e) { $("copyMsg").textContent = "コピーできませんでした（ブラウザの設定を確かめてください）。"; }
     });
     $("xlsxBtn").addEventListener("click", () => saveFile("xlsx"));
+    $("numbersBtn").addEventListener("click", () => saveFile("numbers"));
+    $("csvBtn").addEventListener("click", () => saveFile("csv"));
     $("tsvFileBtn").addEventListener("click", () => saveFile("tsv"));
     $("jsonBtn").addEventListener("click", () => saveFile("json"));
     $("mPngBtn").addEventListener("click", () => {

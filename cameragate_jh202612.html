@@ -367,10 +367,11 @@
     <div class="btn-row">
       <button class="btn" type="button" data-export="xlsx">Excel で保存</button>
       <button class="btn" type="button" data-export="numbers">Numbers 用に保存</button>
+      <button class="btn" type="button" data-export="csv">CSV で保存</button>
       <button class="btn" type="button" data-export="json">JSON で保存</button>
       <button class="btn ghost" type="button" data-export="tsv">表をコピー（TSV）</button>
     </div>
-    <p class="note"><span class="m1">いま測った往復ごとの時間と，実験の比較表を保存します。</span><span class="m2">測った回ごとの時刻・時間・速さを保存します。</span>Excel・Numbers 用は表とグラフが入ったファイル（.xlsx）です。JSON は「散布図＆フィッティングツール」で読み込めます。</p>
+    <p class="note"><span class="m1">いま測った往復ごとの時間と，実験の比較表を保存します。</span><span class="m2">測った回ごとの時刻・時間・速さを保存します。</span>Excel・Numbers 用は表とグラフが入ったファイル（.xlsx）です。CSV はコンマ区切りの文字だけのファイルで，ほかの表計算ソフトやプログラムでも開けます。JSON は「散布図＆フィッティングツール」で読み込めます。</p>
     <p class="export-msg"></p>
     </details>
   </section>
@@ -1101,6 +1102,13 @@ const Lab = (() => {
           const doc = { format: "lab-data", version: 1, source, date: new Date().toISOString(), ...(d.meta ? { meta: d.meta } : {}), series: d.series };
           const fn = `${d.base}_${stamp()}.json`;
           saveBlob(new Blob([JSON.stringify(doc)], { type: "application/json" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "csv") {
+          // CSV（コンマ区切り）。Excel で文字化けしないように先頭に BOM をつける（202612 で追加。gravity202612 と同じ）
+          const q = v => v === null || v === undefined ? "" : (typeof v === "string" && /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v));
+          const text = "\uFEFF" + (d.csvRows || [d.header, ...d.rows]).map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+          const fn = `${d.base}_${stamp()}.csv`;
+          saveBlob(new Blob([text], { type: "text/csv;charset=utf-8" }), fn);
           say(`${fn} を保存しました。${where}`, "ok");
         } else if (kind === "tsv") {
           const text = (d.tsv || [d.header, ...d.rows].map(r => r.map(v => v === null || v === undefined ? "" : v).join("\t")).join("\n")) + "\n";
