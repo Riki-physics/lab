@@ -461,19 +461,6 @@
     </div>
   </section>
 
-  <section class="card">
-    <details class="tips">
-      <summary><span class="card-title" style="margin:0"><span class="step">先生へ</span>授業での使い方</span></summary>
-      <ul class="howto" style="list-style:disc;padding-left:1.4em">
-        <li><b>運動の記録</b>：台車や落下する球を撮り，重ね写しの写真（PNG）を配ると，記録タイマーのテープの代わりに一定時間 Δ<span class="q">t</span> ごとの位置が読み取れます。位置 <span class="q">x</span> と時刻 <span class="q">t</span> の表から，<span class="q">x</span>–<span class="q">t</span> グラフ・<span class="q">v</span>–<span class="q">t</span> グラフをかく活動につなげられます。</li>
-        <li><b>コマ送り</b>は，1コマごとに時刻 <span class="q">t</span> を書き込んだ動画になります。投影しながら止めて位置を読ませるときに使います。</li>
-        <li><b>対象の追跡</b>：③でタップした物体の形（明るさの模様）と色を覚え，次のコマでは前の位置と速さから予想した位置の周りで，いちばん似ている所を探します（縮小した画像で計算するので，スマートフォンでも重くなりません）。隠れたり画面の外に出たりして似た所が見つからないと「見失いました」と出て止まり，そのコマで位置をタップすると続きから追います。</li>
-        <li><b>位置の記録</b>：⑤でものさしの縮尺を決めると，追った位置から <span class="q">x</span>–<span class="q">t</span> の表と <span class="q">x</span>–<span class="q">t</span>・<span class="q">v</span>–<span class="q">t</span> グラフ，加速度 <span class="q">a</span> が出ます。生徒に表の値から自分でグラフをかかせ，<span class="q">a</span> の値を確かめに使うこともできます。表は Excel（.xlsx，Numbers でも開けます）・TSV・JSON のファイルでも保存できます。Excel と JSON には，fps・縮尺・使ったコマ・<span class="q">a</span> などの設定も入ります（Excel は「設定」のシート）。</li>
-        <li>スマートフォンのスロー動画は，書き出すと 30 fps になることがあります。そのときは「撮影時のコマ数」に撮影の設定（240 など）を入れると，Δ<span class="q">t</span> が実際の時間になります。</li>
-        <li>MP4 の書き出しには，部品（mp4-muxer）をインターネットから読み込みます（jsDelivr）。動画そのものは送りません。読み込めないときや Safari などで使えないときは，ブラウザの録画で書き出します（できる動画の長さだけ時間がかかります）。</li>
-      </ul>
-    </details>
-  </section>
 
   <p class="site-foot">物理実験ツール · 2026年12月版</p>
 </main>
