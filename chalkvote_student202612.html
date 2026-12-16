@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>チョーク4色の投票</title>
+<style>
+  :root{ --bg:#fbfbfa; --card:#fff; --line:#e3e3df; --ink:#2b2b2b; --sub:#6b6b66; --warn:#b3261e; --ok:#1e7b34; }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    font-feature-settings:"palt"; display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    -webkit-user-select:none; user-select:none;
+  }
+  header{display:flex; align-items:baseline; gap:.8rem; padding:.9rem 1.1rem .4rem}
+  header h1{margin:0; font-size:1.05rem}
+  .q{font-size:1.3rem; font-weight:700; margin-left:auto}
+  .grid{flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:.8rem; padding:.6rem 1.1rem}
+  .grid button{
+    border:4px solid transparent; border-radius:18px; font-family:inherit;
+    font-size:clamp(2.2rem, 12vw, 4.5rem); font-weight:800; min-height:7.5rem;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem;
+    touch-action:manipulation; cursor:pointer; position:relative;
+    box-shadow:0 2px 0 rgba(0,0,0,.18);
+  }
+  .grid button:active{transform:translateY(1px)}
+  .grid button .tag{font-size:.95rem; font-weight:700; padding:.15rem .7rem; border-radius:99px; background:rgba(255,255,255,.92); color:#1f1f1f; visibility:hidden}
+  .grid button.light{border-color:#8f8f8a}
+  .grid button.light .tag{background:#1e7b34; color:#fff}
+  .grid button[aria-pressed="true"]{border-color:#16a34a; box-shadow:0 0 0 5px rgba(22,163,74,.35)}
+  .grid button[aria-pressed="true"] .tag{visibility:visible}
+  .grid button.sending .tag{visibility:visible}
+  .grid button:disabled{opacity:.35; cursor:default}
+  .status{margin:.4rem 1.1rem 1.2rem; padding:.8rem 1rem; border-radius:12px; background:var(--card); border:1px solid var(--line); font-size:1.05rem; line-height:1.6; min-height:3.2rem}
+  .status.err{color:var(--warn); border-color:#f0c4bf}
+  .status.ok{color:var(--ok); border-color:#bfe3c7}
+  .note{margin:0 1.1rem 1rem; font-size:.78rem; color:var(--sub)}
+  @media (orientation:landscape) and (max-height:520px){
+    header{padding:.4rem 1.1rem .2rem}
+    .grid{grid-template-columns:repeat(4,1fr); grid-template-rows:1fr; padding:.3rem 1.1rem}
+    .grid button{min-height:5.5rem; font-size:clamp(2rem, 8vh, 3.4rem)}
+    .status{margin:.3rem 1.1rem .5rem; padding:.5rem .8rem; min-height:auto; font-size:.95rem}
+    .note{display:none}
+  }
+  .stop{flex:1; display:flex; align-items:center; justify-content:center; text-align:center; padding:2rem; font-size:1.1rem; line-height:1.8}
+</style>
+</head>
+<body>
+<header>
+  <h1>チョーク4色の投票</h1>
+  <span class="q" id="qnum"></span>
+</header>
+
+<div class="stop" id="noLink" hidden>先生の画面の QR コードを<br>読み取って開いてください。</div>
+
+<div class="grid" id="grid" hidden></div>
+<p class="status" id="status" role="status" aria-live="polite" hidden></p>
+<p class="note" id="note" hidden>名前は送りません。送るのは，選んだ色と，二重に数えないための番号（この端末で作ったでたらめな番号），問いの番号，QR の合言葉だけです。</p>
+
+<script>
+/* chalkvote202612 共通部分（教員用・生徒用の両方に埋め込む） */
+var CV = (function () {
+  'use strict';
+  var COLORS = [
+    { id: 'w', name: '白', bg: '#fafaf7', fg: '#2b2b2b', light: true },
+    { id: 'y', name: '黄', bg: '#f4c20d', fg: '#1f1f1f' },
+    { id: 'r', name: '赤', bg: '#d7312b', fg: '#ffffff' },
+    { id: 'b', name: '青', bg: '#1c5fd0', fg: '#ffffff' }
+  ];
+  var ID_RE = /^[A-Za-z0-9_-]{20,120}$/;
+  var TOK_RE = /^[a-z0-9]{6,16}$/;
+
+  // ウェブアプリの URL から ID を取り出す（script.google.com の /macros/s/ID/exec だけ受けつける）
+  function idFromUrl(u) {
+    u = String(u || '').trim();
+    if (ID_RE.test(u)) return u;
+    var m = /^https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]{20,120})\/(exec|dev)\/?(\?.*)?$/.exec(u);
+    return m ? m[1] : null;
+  }
+  function execUrl(id) { return 'https://script.google.com/macros/s/' + id + '/exec'; }
+
+  function hashParams() {
+    var h = String(location.hash || '').replace(/^#/, '');
+    var o = {};
+    h.split('&').forEach(function (kv) {
+      if (!kv) return;
+      var i = kv.indexOf('=');
+      var k = i < 0 ? kv : kv.slice(0, i);
+      var v = i < 0 ? '' : kv.slice(i + 1);
+      try { o[decodeURIComponent(k)] = decodeURIComponent(v); } catch (e) {}
+    });
+    return o;
+  }
+
+  function store(kind) {
+    try { var s = window[kind]; var t = '__cv_t'; s.setItem(t, '1'); s.removeItem(t); return s; }
+    catch (e) { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; } }; }
+  }
+
+  function randId(n) {
+    var a = 'abcdefghijklmnopqrstuvwxyz0123456789', s = '';
+    var b = new Uint8Array(n);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+    else for (var i = 0; i < n; i++) b[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < n; j++) s += a.charAt(b[j] % a.length);
+    return s;
+  }
+
+  function withTimeout(p, ms) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { rej(new Error('timeout')); }, ms);
+      p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+    });
+  }
+
+  // 本番のつなぎ先（Apps Script）
+  function remote(id) {
+    var url = execUrl(id);
+    function parse(r) {
+      if (!r.ok) throw new Error('http');
+      return r.json().then(function (j) {
+        if (!j || typeof j !== 'object') throw new Error('bad_reply');
+        return j;
+      });
+    }
+    return {
+      demo: false,
+      state: function () {
+        return withTimeout(fetch(url + '?a=state&_=' + Date.now(), { cache: 'no-store', credentials: 'omit' }).then(parse), 12000);
+      },
+      post: function (body) {
+        // text/plain の POST（事前確認なし）で送る
+        return withTimeout(fetch(url, { method: 'POST', body: JSON.stringify(body), credentials: 'omit' }).then(parse), body.a === 'vote' ? 8000 : 15000);
+      }
+    };
+  }
+
+  // お試し（この端末の中だけ）。教員画面と生徒画面は BroadcastChannel でつながる（同じブラウザの中だけ）
+  var DEMO_CH = 'chalkvote202612-demo';
+  function channel() { try { return new BroadcastChannel(DEMO_CH); } catch (e) { return null; } }
+
+  function demoServer(noChannel) {
+    var s = { round: 1, open: true, max: 50, counts: { w: 0, y: 0, r: 0, b: 0 }, updated: Date.now(), tok: 'demo' };
+    var votes = {};   // round:dev -> color
+    var ch = noChannel ? null : channel();
+    function total() { return s.counts.w + s.counts.y + s.counts.r + s.counts.b; }
+    function pub() { return { ok: true, round: s.round, open: s.open, max: s.max, counts: { w: s.counts.w, y: s.counts.y, r: s.counts.r, b: s.counts.b }, total: total(), updated: s.updated, demo: true, tok: s.tok }; }
+    function handle(b) {
+      if (b.a === 'vote') {
+        if (!COLORS.some(function (c) { return c.id === b.color; })) return { ok: false, error: 'bad_color' };
+        if (b.round !== s.round) return { ok: false, error: 'new_round', state: pub() };
+        if (!s.open) return { ok: false, error: 'closed', state: pub() };
+        var k = s.round + ':' + b.dev, prev = votes[k];
+        if (prev === b.color) return { ok: true, mine: b.color, state: pub() };
+        if (prev) s.counts[prev] = Math.max(0, s.counts[prev] - 1);
+        else if (total() >= s.max) return { ok: false, error: 'full', state: pub() };
+        s.counts[b.color]++; votes[k] = b.color; s.updated = Date.now();
+        return { ok: true, mine: b.color, state: pub() };
+      }
+      if (b.a === 'next') { if (b.round !== s.round) return pub(); s.round++; s.counts = { w: 0, y: 0, r: 0, b: 0 }; s.open = true; }
+      else if (b.a === 'open') s.open = !!b.open;
+      else if (b.a === 'max') { var m = Math.floor(Number(b.max)); if (!(m >= 1 && m <= 200)) return { ok: false, error: 'bad_max' }; s.max = m; }
+      else if (b.a === 'newtok') { /* お試しでは合言葉は使わない */ }
+      else if (b.a !== 'check') return { ok: false, error: 'unknown' };
+      s.updated = Date.now();
+      return pub();
+    }
+    if (ch) ch.onmessage = function (ev) {
+      var m = ev.data || {};
+      if (m.type === 'req' && m.body) ch.postMessage({ type: 'res', rid: m.rid, data: m.body.a === 'state' ? pub() : handle(m.body) });
+    };
+    return {
+      demo: true,
+      state: function () { return Promise.resolve(pub()); },
+      post: function (b) { return Promise.resolve(handle(b)); },
+      fakeVote: function () {
+        var c = COLORS[Math.floor(Math.random() * 4)].id;
+        return handle({ a: 'vote', round: s.round, color: c, dev: 'fake' + randId(10) });
+      }
+    };
+  }
+
+  // 生徒画面のお試し：同じブラウザで開いている教員画面（お試し）に BroadcastChannel で聞く
+  // 教員画面（お試し）が見つからないときは，この画面だけで動く（onLocal で知らせる）
+  function demoClient(onLocal) {
+    var ch = channel(), wait = {}, n = 0, local = null;
+    if (ch) ch.onmessage = function (ev) { var m = ev.data || {}; if (m.type === 'res' && wait[m.rid]) { wait[m.rid](m.data); delete wait[m.rid]; } };
+    function goLocal() { if (!local) { local = demoServer(true); if (onLocal) onLocal(); } return local; }
+    function ask(body) {
+      if (local) return body.a === 'state' ? local.state() : local.post(body);
+      if (!ch) { goLocal(); return ask(body); }
+      var rid = 'q' + (++n) + randId(4);
+      return withTimeout(new Promise(function (res) { wait[rid] = res; ch.postMessage({ type: 'req', rid: rid, body: body }); }), 1500)
+        .catch(function () { goLocal(); return ask(body); });
+    }
+    return { demo: true, state: function () { return ask({ a: 'state' }); }, post: ask };
+  }
+
+  return { COLORS: COLORS, TOK_RE: TOK_RE, idFromUrl: idFromUrl, execUrl: execUrl, hashParams: hashParams, store: store, randId: randId, remote: remote, demoServer: demoServer, demoClient: demoClient };
+})();
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var hp = CV.hashParams();
+  var api = null;
+  var id = null, tok = '';
+  if ('demo' in hp) api = CV.demoClient(function () { $('note').textContent = 'お試し：先生の画面が見つからないので，この画面の中だけで動いています（票はどこにも送りません）。'; });
+  else {
+    id = CV.idFromUrl(hp.id); tok = String(hp.t || '');
+    if (id && CV.TOK_RE.test(tok)) api = CV.remote(id);
+  }
+  if (!api) { $('noLink').hidden = false; return; }
+  $('grid').hidden = false; $('status').hidden = false; $('note').hidden = false;
+
+  var ls = CV.store('localStorage'), ss = CV.store('sessionStorage');
+  var mstore = 'demo' in hp ? ss : ls;   // お試しは開くたびに0から始まるので，自分の票の表示はそのタブだけに
+  var DKEY = 'chalkvote202612.dev', MKEY = 'chalkvote202612.mine.' + (id ? id.slice(-12) + tok : 'demo');
+  var dev = ls.getItem(DKEY);
+  if (!dev || !/^[a-z0-9]{16}$/.test(dev)) { dev = CV.randId(16); ls.setItem(DKEY, dev); }
+
+  var state = null, mine = null, sending = null, pollTimer = null, stateAt = 0, dead = false;
+  try { mine = JSON.parse(mstore.getItem(MKEY) || 'null'); } catch (e) { mine = null; }
+
+  var btns = {};
+  CV.COLORS.forEach(function (c) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.style.background = c.bg; b.style.color = c.fg;
+    if (c.light) b.className = 'light';
+    b.setAttribute('aria-pressed', 'false');
+    var t = document.createElement('span'); t.textContent = c.name;
+    var tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = '選んだ';
+    b.appendChild(t); b.appendChild(tag);
+    b.setAttribute('aria-label', c.name);
+    b.onclick = function () { vote(c.id); };
+    $('grid').appendChild(b);
+    btns[c.id] = { el: b, tag: tag };
+  });
+
+  function nameOf(id) { for (var i = 0; i < CV.COLORS.length; i++) if (CV.COLORS[i].id === id) return CV.COLORS[i].name; return ''; }
+  function say(t, kind) { var s = $('status'); s.textContent = t; s.className = 'status' + (kind ? ' ' + kind : ''); }
+
+  function myColor() { return state && mine && mine.round === state.round ? mine.color : null; }
+
+  function render(msg, kind) {
+    if (state) $('qnum').textContent = '問 ' + state.round;
+    var my = myColor();
+    CV.COLORS.forEach(function (c) {
+      var b = btns[c.id];
+      b.el.setAttribute('aria-pressed', my === c.id ? 'true' : 'false');
+      b.el.classList.toggle('sending', sending === c.id);
+      b.tag.textContent = sending === c.id ? '送っています' : '選んだ';
+      b.el.disabled = dead || !!(state && !state.open) || !state;
+    });
+    if (msg) { say(msg, kind); return; }
+    if (!state) say('つないでいます…');
+    else if (!state.open) say('いまは受付を止めています。');
+    else if (my) say('「' + nameOf(my) + '」で投票しました。変えるときは，ほかの色を押してください。', 'ok');
+    else say('色を1つ選んで押してください。');
+  }
+
+  function setState(s) {
+    if (!s || typeof s.round !== 'number') return false;
+    var changed = state && state.round !== s.round;
+    state = s; stateAt = Date.now();
+    return changed;
+  }
+
+  function schedule() {
+    clearTimeout(pollTimer);
+    if (dead) return;
+    // みんなが同時に聞かないよう少しずらす。受付を止めている間は早めに聞く
+    var ms = (state && !state.open ? 4000 : 10000) + Math.floor(Math.random() * (state && !state.open ? 1500 : 6000));
+    pollTimer = setTimeout(poll, ms);
+  }
+  function poll() {
+    if (document.hidden) { schedule(); return; }
+    api.state().then(function (s) {
+      if (!s || !s.ok) throw s;
+      var changed = setState(s);
+      if (sending) return;
+      render(changed ? '新しい問いになりました。色を選んでください。' : null, changed ? 'ok' : null);
+    }).catch(function () {
+      if (!state) say('つながりません。電波を確かめて，少し待ってください。', 'err');
+    }).then(schedule);
+  }
+
+  function vote(color) {
+    if (!state || !state.open || sending || dead) return;
+    // 同じ色：手元の状態が新しければ何もしない（古ければ，新しい問いかもしれないので送って確かめる）
+    if (myColor() === color && Date.now() - stateAt < 5000) { render(); return; }
+    sending = color; render('送っています…');
+    var tries = 0;
+    var round = state.round;
+    (function go() {
+      api.post({ a: 'vote', round: round, color: color, dev: dev, tok: tok }).then(function (r) {
+        if (r && r.state) setState(r.state);
+        if (r && r.ok) {
+          mine = { round: state.round, color: r.mine || color };
+          mstore.setItem(MKEY, JSON.stringify(mine));
+          sending = null; render();
+          return;
+        }
+        var e = r && r.error;
+        if (e === 'busy' && tries < 5) throw new Error('busy');
+        sending = null;
+        if (e === 'bad_tok') { dead = true; clearTimeout(pollTimer); render('この QR は使えなくなりました。先生の画面の QR を読み直してください。', 'err'); return; }
+        if (e === 'new_round') render('新しい問いになりました。もう一度，色を選んでください。', 'ok');
+        else if (e === 'closed') render('いまは受付を止めています。');
+        else if (e === 'full') render('票の数が上限に達したので，受けつけられませんでした。先生に伝えてください。', 'err');
+        else if (e === 'too_many') render('この問いでは，もう色を変えられません。', 'err');
+        else render('送れませんでした。もう一度押してください。', 'err');
+      }).catch(function () {
+        tries++;
+        if (tries <= 5) { setTimeout(go, Math.min(8000, 700 * Math.pow(2, tries - 1)) + Math.random() * 800); return; }
+        sending = null; render('送れませんでした。電波を確かめて，もう一度押してください。', 'err');
+      });
+    })();
+  }
+
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { clearTimeout(pollTimer); poll(); } });
+  render();
+  poll();
+})();
+</script>
+</body>
+</html>
