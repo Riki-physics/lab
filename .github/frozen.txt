@@ -10,3 +10,5 @@ doppler202604.html
 soundwave202612.html
 soundwave_jh202612.html
 soundwave_es202612.html
+repeat202611.html
+fft202612.html
