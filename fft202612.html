@@ -270,7 +270,7 @@
       <div class="tools">
         <button class="btn primary" id="holdBtn" type="button" disabled>■ 止める</button>
         <button class="btn sm" id="maxBtn" type="button" aria-pressed="false">最大値の線</button>
-        <button class="btn sm" id="harmBtn" type="button" aria-pressed="true">倍音の印</button>
+        <button class="btn sm" id="harmBtn" type="button" aria-pressed="false">倍音の印</button>
       </div>
 
       <div class="chart-box" style="margin-top:12px"><canvas class="chart spec" id="spec" aria-label="周波数スペクトル"></canvas></div>
@@ -278,7 +278,7 @@
         <span><i style="background:#141413"></i>いまの音</span>
         <span><i style="background:#d97757;height:4px"></i>ピーク</span>
         <span id="legMax" class="hidden"><i style="background:rgba(59,111,182,0.6)"></i>最大値</span>
-        <span id="legHarm">▼ 2<span class="q">f</span>，3<span class="q">f</span> … 倍音</span>
+        <span id="legHarm" class="hidden">▼ 2<span class="q">f</span>，3<span class="q">f</span> … 倍音</span>
       </div>
       <div class="chart-info" id="info">グラフをタップすると，その位置の値を表示します。</div>
 
@@ -286,15 +286,15 @@
         <div class="ctrl">
           <span class="lbl">横軸</span>
           <div class="seg" role="radiogroup" aria-label="横軸">
-            <label><input type="radio" name="axis" value="log" checked><span>音階（対数）</span></label>
-            <label><input type="radio" name="axis" value="lin"><span>等間隔（線形）</span></label>
+            <label><input type="radio" name="axis" value="log"><span>音階（対数）</span></label>
+            <label><input type="radio" name="axis" value="lin" checked><span>等間隔（線形）</span></label>
           </div>
         </div>
         <div class="ctrl">
           <span class="lbl">はんい</span>
           <button class="btn sm" id="zOut" type="button" aria-label="広く見る">−</button>
           <button class="btn sm" id="zIn" type="button" aria-label="拡大する">＋</button>
-          <button class="btn sm ghost" id="zReset" type="button">50〜5000 Hz に</button>
+          <button class="btn sm ghost" id="zReset" type="button">0〜2000 Hz に</button>
         </div>
       </div>
       <p class="note">グラフを左右にドラッグすると動き，2 本の指で広げると拡大します（パソコンはホイール）。2 回タップでもとの範囲にもどります。ピークは，グラフに見えている範囲の中からさがします（雑音だけのときは出しません）。</p>
@@ -1097,7 +1097,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   const SHOW_N = 6;               // 表示する周波数は直近 6 フレームの中央値（数字のちらつきを抑える）
   const KEEP_MS = 400;            // ピークが一瞬とぎれても，この時間は表示を残す
   const Y_SPAN = 80;              // 縦軸に見せる dB のはば
-  const VIEW0 = [50, 5000];
+  const VIEW0 = [0, 2000];        // 開いたとき・もとの範囲（線形）
+  const VIEW0_LOG = [50, 2000];   // 対数のときのもとの範囲（0 Hz は対数で表せないため）
   const LIM = { min: 20, max: 12000, minRatio: 1.12, minSpan: 20 };
   const EVERY = [0.5, 1, 2];
   const MAX_ROWS = 5000;
@@ -1123,7 +1124,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
   let running = false, held = false, rafId = 0, frame = 0;
   let acc = null, db = null, maxDb = null, pk = null, harm = [];
   let hist = [], shownF = null, shownDb = null, lastValid = -1e9, yTop = -20;
-  let view = VIEW0.slice(), logAxis = true, showHarm = true, showMax = false;
+  let view = VIEW0.slice(), logAxis = false, showHarm = false, showMax = false;
   let tapF = null, geom = null, ptrs = new Map(), gesture = null, lastTap = { t: 0, x: 0 };
   let logs = [], recOn = false, every = 1, recNext = 0, t0 = null;
   let wakeLock = null;
@@ -1683,7 +1684,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     }
   }
   function zoomAt(fc, k) { setView(Sig.zoomView(view, fc, k, isLog(), LIM)); }
-  function resetView() { view = VIEW0.slice(); tapF = null; updateInfo(); drawSpectrum(); }
+  const view0 = () => (isLog() ? VIEW0_LOG : VIEW0).slice();
+  function resetLabel() { const v = view0(); $("zReset").textContent = v[0] + "〜" + v[1] + " Hz に"; }
+  function resetView() { view = view0(); tapF = null; updateInfo(); drawSpectrum(); }
 
   function wireChart() {
     canvas.addEventListener("pointerdown", e => {
@@ -1870,6 +1873,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     document.querySelectorAll('input[name="axis"]').forEach(r => r.addEventListener("change", () => {
       logAxis = r.value === "log";
       if (!logAxis && view[0] < 0) view[0] = 0;
+      if (logAxis && view[0] < LIM.min) { view[0] = Math.max(LIM.min, Math.min(VIEW0_LOG[0], view[1] / 2)); view[1] = Math.max(view[1], view[0] * LIM.minRatio); }
+      resetLabel();
       view = Sig.clampView(view, isLog(), LIM);
       drawSpectrum();
     }));
@@ -1959,7 +1964,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = Sig;
     autoStopSetup();
     buildEvery();
     wire();
-    setHarm(true);
+    setHarm(false);
     updateRecStatus();
     renderLog();
     updateReadout(performance.now());
