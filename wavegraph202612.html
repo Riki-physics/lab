@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<!-- wavegraph202612：波の y–x グラフ（ある時刻の波形）から，選んだ点の y–t グラフ（その点の振動）を読みとる練習用のシミュレーション。t = 0 に波源が振動を始め，波が広がって連続波になる -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>y–x グラフから y–t グラフへ</title>
+<style>
+  /* ---------- 共通デザイン（202611 版の計測ツールと同じ） ---------- */
+  :root {
+    --bg: #faf9f5;
+    --surface: #ffffff;
+    --surface-2: #f4f3ee;
+    --ink: #141413;
+    --ink-2: #3d3d3a;
+    --muted: #73726c;
+    --line: #e8e6dc;
+    --line-strong: #d6d3c7;
+    --accent: #d97757;
+    --accent-ink: #a8502f;
+    --accent-soft: #f7ebe4;
+    --ok: #3f7d4e;
+    --warn: #b4541f;
+    --radius: 14px;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", Georgia, serif;
+    --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-feature-settings: "palt";
+    line-height: 1.6;
+  }
+  .page { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+
+  .hero { margin-bottom: 22px; }
+  .eyebrow { font-size: 0.78rem; letter-spacing: 0.14em; color: var(--accent-ink); font-weight: 600; margin-bottom: 6px; }
+  .hero h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.3; margin: 0 0 8px; letter-spacing: 0.02em; }
+  .lede { margin: 0; color: var(--ink-2); max-width: 46em; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 20px; margin-bottom: 16px; }
+  .card-title { display: flex; align-items: baseline; gap: 10px; font-size: 1.02rem; font-weight: 700; margin: 0 0 12px; }
+  .card-title .step { font-family: var(--serif); font-size: 0.82rem; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; padding: 1px 10px; font-weight: 600; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn {
+    appearance: none; font: inherit; font-size: 0.98rem; font-weight: 600; padding: 10px 18px; min-height: 44px;
+    border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2b2b29; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.accent:hover:not(:disabled) { background: #c96a4b; }
+  .btn.small { font-size: 0.88rem; padding: 6px 12px; min-height: 36px; }
+
+  .stat { background: var(--surface-2); border-radius: 12px; padding: 10px 14px; }
+  .stat-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+  .stat-value { font-size: clamp(1.3rem, 3.6vw, 1.7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .stat-value small { font-size: 0.6em; font-weight: 500; color: var(--muted); margin-left: 4px; }
+
+  .chart { width: 100%; height: 240px; display: block; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #ytCanvas { height: 220px; touch-action: auto; }
+  @media (min-width: 760px) { .chart { height: 300px; } #ytCanvas { height: 260px; } }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--surface); }
+  .chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin: 0 0 8px; }
+  .chart-head h3 { margin: 0; font-size: 0.98rem; }
+  .chart-info { font-size: 0.88rem; color: var(--muted); margin-top: 8px; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+
+  .note { font-size: 0.88rem; color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+  .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
+
+  .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+  @media (max-width: 760px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label, .field .label { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+  .field select {
+    font: inherit; padding: 9px 12px; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 10px;
+    background: var(--surface); color: var(--ink); width: 100%;
+  }
+  select:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg label { display: inline-flex; position: relative; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { padding: 8px 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; min-height: 38px; display: inline-flex; align-items: center; }
+  .seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .opt-row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; align-items: center; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--ink-2); cursor: pointer; min-height: 36px; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+  .check input:disabled + span { opacity: 0.5; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; min-height: 40px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-2); border-radius: 999px; padding: 3px 4px 3px 12px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  .chip .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+  .chip b { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.05em; }
+  .chip button { appearance: none; border: none; background: transparent; font: inherit; font-size: 0.95rem; color: var(--ink-2); width: 40px; height: 40px; border-radius: 50%; cursor: pointer; touch-action: manipulation; }
+  .chip button.del { margin-left: 8px; background: var(--surface); }
+  .chip button:hover { background: var(--line); }
+  .chip-hint { font-size: 0.88rem; color: var(--muted); }
+
+  .controls { margin: 14px 0; }
+  .controls .btn { flex: 1 1 auto; }
+  #playBtn { min-width: 7.5em; }
+
+  .predict { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+  .predict h3 { margin: 0 0 8px; font-size: 0.98rem; color: var(--accent-ink); }
+  .pq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 0; border-top: 1px solid rgba(168, 80, 47, 0.18); }
+  .pq:first-of-type { border-top: none; }
+  .pq .who { display: inline-flex; align-items: center; gap: 6px; min-width: 7.5em; font-weight: 600; }
+  .pq .who .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .pq .who b { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.1em; }
+  .pq .btn.small { min-height: 44px; min-width: 6em; }
+  .pq .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .pq .res { font-weight: 700; }
+  .pq .res.ok { color: var(--ok); }
+  .pq .res.ng { color: var(--warn); }
+  .predict .sub { font-size: 0.88rem; color: var(--ink-2); margin: 8px 0 0; }
+  .score { font-size: 0.9rem; color: var(--ink-2); }
+
+  .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
+</style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="eyebrow">波 · グラフの読みかえ</div>
+      <h1><span class="q">y</span>–<span class="q">x</span> グラフから <span class="q">y</span>–<span class="q">t</span> グラフへ</h1>
+      <p class="lede">時刻 <span class="q">t</span> = 0 に波源が上向きに振動を始め，波が少しずつ広がって，やがて画面全体が連続した波になります。上の <span class="q">y</span>–<span class="q">x</span> グラフは，ある時刻の波の形です。波形の上をタップして点を選ぶと，その点がどう振動するかが下の <span class="q">y</span>–<span class="q">t</span> グラフに時間とともに描かれていきます。</p>
+    </header>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">1</span>波の設定</h2>
+      <div class="fields">
+        <div class="field">
+          <span class="label" id="dirLabel">波の進む向き</span>
+          <div class="seg" role="radiogroup" aria-labelledby="dirLabel">
+            <label><input type="radio" name="dir" value="1" checked><span>右へ →（波源は左はし）</span></label>
+            <label><input type="radio" name="dir" value="-1"><span>← 左へ（波源は右はし）</span></label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="ampSel">振幅 <span class="q">A</span> [m]</label>
+          <select id="ampSel">
+            <option value="0.1">0.10</option>
+            <option value="0.2" selected>0.20</option>
+            <option value="0.3">0.30</option>
+            <option value="0.4">0.40</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="lamSel">波長 <span class="q">λ</span> [m]</label>
+          <select id="lamSel">
+            <option value="1.0">1.0</option>
+            <option value="1.5">1.5</option>
+            <option value="2.0" selected>2.0</option>
+            <option value="2.5">2.5</option>
+            <option value="3.0">3.0</option>
+            <option value="4.0">4.0</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="perSel">周期 <span class="q">T</span> [s]</label>
+          <select id="perSel">
+            <option value="0.8">0.8</option>
+            <option value="1.0">1.0</option>
+            <option value="1.2">1.2</option>
+            <option value="1.6">1.6</option>
+            <option value="2.0" selected>2.0</option>
+            <option value="2.4">2.4</option>
+            <option value="3.2">3.2</option>
+            <option value="4.0">4.0</option>
+          </select>
+        </div>
+      </div>
+      <div class="opt-row">
+        <div class="field" style="flex-direction:row;align-items:center;gap:10px">
+          <label for="speedSel">再生の速さ</label>
+          <select id="speedSel" style="width:auto">
+            <option value="1" selected>そのまま</option>
+            <option value="0.5">1/2 倍</option>
+            <option value="0.25">1/4 倍</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="predictChk"><span>予想モード（再生の前に，点が次に上と下のどちらへ動くか，まだ止まったままかを答える）</span></label>
+      </div>
+      <p class="note">設定を変えると時刻 <span class="q">t</span> = 0 にもどります。選んだ点はそのまま残ります（波長を変えたときは，近くの <span class="q">λ</span>/8 ごとの位置へ寄ります）。</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">2</span>グラフ</h2>
+
+      <div class="grid-2" style="margin-bottom:12px">
+        <div class="stat"><div class="stat-label">時刻 <span class="q">t</span></div><div class="stat-value" id="tView">0.00<small>s</small></div></div>
+        <div class="stat"><div class="stat-label">波の速さ <span class="q">v</span> = <span class="q">λ</span>/<span class="q">T</span></div><div class="stat-value" id="vView">1.00<small>m/s</small></div></div>
+      </div>
+
+      <div class="chart-head">
+        <h3><span class="q">y</span>–<span class="q">x</span> グラフ（時刻 <span class="q">t</span> の波形）</h3>
+        <span class="chip-hint">波形をタップして点を選ぶ（3つまで）。点は左右にドラッグできる。</span>
+      </div>
+      <div class="chart-box"><canvas class="chart" id="yxCanvas" role="img" aria-label="y-x グラフ。タップで点を選ぶ"></canvas></div>
+      <div class="predict" style="margin-top:12px" id="predictBox" hidden>
+        <h3 id="predictTitle">予想しよう</h3>
+        <div id="predictList"></div>
+        <p class="sub" id="predictSub" aria-live="polite"></p>
+      </div>
+      <div class="chips" id="chips"></div>
+
+      <div class="btn-row controls">
+        <button class="btn primary" id="playBtn" type="button">▶︎ 再生</button>
+        <button class="btn" id="backBtn" type="button" aria-label="T/4 もどす">◀︎ <span class="q">T</span>/4</button>
+        <button class="btn" id="stepBtn" type="button" aria-label="T/4 進める"><span class="q">T</span>/4 ▶︎</button>
+        <button class="btn" id="resetBtn" type="button"><span class="q">t</span> = 0 へ</button>
+      </div>
+
+      <div class="opt-row" style="margin:-4px 0 14px">
+        <label class="check"><input type="checkbox" id="ghostChk"><span>少しあと（<span class="q">T</span>/8 後）の波形を点線で重ねる</span></label>
+        <label class="check"><input type="checkbox" id="arrowChk"><span>点の動く向きを矢印で示す</span></label>
+      </div>
+
+      <div class="chart-head">
+        <h3><span class="q">y</span>–<span class="q">t</span> グラフ（選んだ点の振動）</h3>
+        <span class="score" id="scoreView"></span>
+      </div>
+      <div class="chart-box"><canvas class="chart" id="ytCanvas" role="img" aria-label="y-t グラフ"></canvas></div>
+      <div class="chart-info" id="ytInfo" aria-live="polite"></div>
+
+      <p class="note">減衰せず同じ形のまま進む横波（正弦波）として描いています。媒質の各点は <span class="q">y</span> 方向（上下）にだけ振動し，波といっしょに <span class="q">x</span> 方向へは動きません。波の先端より先の媒質は静止しています。媒質はグラフのはしの先へも続いているものとし，反射は考えません。</p>
+    </section>
+
+    <p class="site-foot">物理実験ツール · 2026年12月版</p>
+  </main>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- 定数・状態 ----------
+  const XMAX = 4.0;          // y–x グラフの x の範囲 [m]（0〜4 m）
+  const YMAX = 0.5;          // y の表示範囲 ±0.5 m
+  const MAX_POINTS = 3;
+  const NAMES = ["P", "Q", "R"];
+  const COLORS = ["#3b6fb6", "#d97757", "#3f7d4e"];
+  const C = { ink: "#141413", ink2: "#3d3d3a", muted: "#73726c", line: "#e8e6dc", lineStrong: "#d6d3c7", ghost: "#9a988f", accentInk: "#a8502f" };
+  const SERIF_IT = 'italic 15px "Times New Roman", Times, serif';
+  const SANS = '12px "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif';
+
+  const S = {
+    dir: 1,        // 1：右へ進む，-1：左へ進む
+    A: 0.2, lam: 2.0, T: 2.0,
+    speed: 1,
+    t: 0,
+    playing: false,
+    points: [],    // {slot, x}
+    predictMode: false,
+    quiz: null,    // {t0, items:[{slot, x, pred, actual}], started, revealed}
+    pending: null, // 予想のあとに行う操作 "play" | "step"
+    score: { ok: 0, n: 0 },
+    showGhost: false, showArrow: false,
+  };
+
+  // ---------- 波の式 ----------
+  // 波源は，右へ進むとき左はし（x = 0），左へ進むとき右はし（x = XMAX）。t = 0 に上向きに振動を始める。
+  // 波源からの距離を d とすると，波が届いた点（d ≦ vt）では y = A sin 2π(t/T − d/λ)，まだ届いていない点では y = 0。
+  const waveV = () => S.lam / S.T;
+  const dist = (x) => (S.dir > 0 ? x : XMAX - x);
+  const reached = (x, t) => dist(x) <= waveV() * t + 1e-9;
+  const phase = (x, t) => 2 * Math.PI * (t / S.T - dist(x) / S.lam);
+  const yAt = (x, t) => (reached(x, t) ? S.A * Math.sin(phase(x, t)) : 0);
+  const vAt = (x, t) => (reached(x, t) ? S.A * (2 * Math.PI / S.T) * Math.cos(phase(x, t)) : 0);
+  const frontX = (t) => { const d = waveV() * t; return S.dir > 0 ? d : XMAX - d; };
+  // 次に動く向き：+1 上，-1 下，0 まだ止まったまま（波が届いていない）。
+  // 波の先端にいる点は上へ動き出す。速度が 0（山・谷）のときは加速度の向き（山なら下，谷なら上）
+  function nextDir(x, t) {
+    if (!reached(x, t)) return 0;
+    const c = Math.cos(phase(x, t));
+    if (Math.abs(c) > 1e-6) return Math.sign(c);
+    return Math.sign(-Math.sin(phase(x, t)));
+  }
+
+  // ---------- 数の表示 ----------
+  const EPS = 1e-6;
+  const fmt = (v, d) => (Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v).toFixed(d);
+  function quarterLabel(k) { // k × T/4 を T の分数で
+    if (k === 0) return "0";
+    const g = gcd(k, 4), n = k / g, d = 4 / g;
+    const num = (n === 1 ? "" : n) + "T";
+    return d === 1 ? num : num + "/" + d;
+  }
+  function gcd(a, b) { return b ? gcd(b, a % b) : Math.abs(a); }
+  const quarter = () => S.T / 4;
+  function quarterIndex(t) { const k = Math.round(t / quarter()); return Math.abs(k * quarter() - t) < 1e-6 ? k : null; }
+  const snapStep = () => S.lam / 8;
+  function snapX(x) {   // 波源からの距離が λ/8 の整数倍になる位置へ寄せる
+    const s = snapStep(), kMax = Math.floor(XMAX / s + 1e-9), d = S.dir > 0 ? x : XMAX - x;
+    const k = Math.min(Math.max(Math.round(d / s), 0), kMax), v = S.dir > 0 ? k * s : XMAX - k * s;
+    return Math.round(v * 1e6) / 1e6;
+  }
+
+  // ---------- 画面の部品 ----------
+  const $ = (id) => document.getElementById(id);
+  const yxCanvas = $("yxCanvas"), ytCanvas = $("ytCanvas");
+  const playBtn = $("playBtn"), stepBtn = $("stepBtn"), backBtn = $("backBtn"), resetBtn = $("resetBtn");
+  const chipsEl = $("chips"), predictBox = $("predictBox"), predictList = $("predictList"), predictSub = $("predictSub"), predictTitle = $("predictTitle");
+
+  function setupCanvas(c) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth || 600, h = c.clientHeight || 240;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    }
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  // y–x グラフの余白
+  const PAD = { l: 52, r: 40, t: 40, b: 28 };
+  function yxGeom() {
+    const w = yxCanvas.clientWidth || 600, h = yxCanvas.clientHeight || 240;
+    const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+    return {
+      w, h, pw, ph,
+      X: (x) => PAD.l + (x / XMAX) * pw,
+      Y: (y) => PAD.t + ph / 2 - (y / YMAX) * (ph / 2),
+      invX: (px) => ((px - PAD.l) / pw) * XMAX,
+    };
+  }
+
+  function drawAxesY(ctx, g, xEnd) {
+    // y 目盛り（0.1 m ごと，0.5 で文字）
+    ctx.font = SANS; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let k = -5; k <= 5; k++) {
+      const yy = g.Y(k * 0.1);
+      ctx.strokeStyle = k === 0 ? C.muted : C.line;
+      ctx.lineWidth = k === 0 ? 1.2 : 1;
+      ctx.beginPath(); ctx.moveTo(PAD.l, yy); ctx.lineTo(xEnd, yy); ctx.stroke();
+      if (k % 2 === 0) { ctx.fillStyle = C.muted; ctx.fillText(fmt(k * 0.1, 1).replace("-", "−"), PAD.l - 6, yy); }
+    }
+    ctx.save();
+    ctx.fillStyle = C.ink2; ctx.font = SERIF_IT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("y", 8, PAD.t - 8);
+    ctx.font = SANS; ctx.fillText("[m]", 18, PAD.t - 8);
+    ctx.restore();
+  }
+
+  // 横軸の名前（y = 0 の線の右はし）
+  function axisName(ctx, xEnd, y0, name, unit) {
+    ctx.save();
+    ctx.fillStyle = C.ink2; ctx.textAlign = "left";
+    ctx.font = SERIF_IT; ctx.textBaseline = "bottom"; ctx.fillText(name, xEnd + 8, y0 - 1);
+    ctx.font = SANS; ctx.textBaseline = "top"; ctx.fillText(unit, xEnd + 4, y0 + 3);
+    ctx.restore();
+  }
+
+  function arrow(ctx, x0, y0, x1, y1, color, width) {
+    const ang = Math.atan2(y1 - y0, x1 - x0), hl = 8;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - Math.cos(ang) * hl * 0.6, y1 - Math.sin(ang) * hl * 0.6); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - hl * Math.cos(ang - 0.45), y1 - hl * Math.sin(ang - 0.45));
+    ctx.lineTo(x1 - hl * Math.cos(ang + 0.45), y1 - hl * Math.sin(ang + 0.45));
+    ctx.closePath(); ctx.fill();
+  }
+
+  const quizHides = () => S.quiz && !S.quiz.revealed;
+
+  function drawYX() {
+    const { ctx, w, h } = setupCanvas(yxCanvas);
+    const g = yxGeom();
+    ctx.clearRect(0, 0, w, h);
+    const x0 = PAD.l, x1 = PAD.l + g.pw;
+
+    // x 目盛り（0.5 m ごと）
+    ctx.font = SANS; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let k = 0; k <= XMAX / 0.5 + 1e-9; k++) {
+      const xx = g.X(k * 0.5);
+      ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(xx, PAD.t); ctx.lineTo(xx, PAD.t + g.ph); ctx.stroke();
+      if (g.pw / 8 > 30 || k % 2 === 0) { ctx.fillStyle = C.muted; ctx.fillText(fmt(k * 0.5, 1), xx, PAD.t + g.ph + 6); }
+    }
+    drawAxesY(ctx, g, x1);
+    axisName(ctx, x1, g.Y(0), "x", "[m]");
+
+    // 進む向き
+    ctx.save();
+    ctx.font = '600 12px "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif'; ctx.fillStyle = C.accentInk; ctx.textBaseline = "middle";
+    const ay = 12;
+    if (S.dir > 0) {
+      ctx.textAlign = "right"; ctx.fillText("波の進む向き", x1 - 40, ay);
+      arrow(ctx, x1 - 34, ay, x1 - 4, ay, C.accentInk, 2);
+    } else {
+      arrow(ctx, x0 + 34, ay, x0 + 4, ay, C.accentInk, 2);
+      ctx.textAlign = "left"; ctx.fillText("波の進む向き", x0 + 40, ay);
+    }
+    ctx.restore();
+
+    const N = Math.max(200, Math.round(g.pw * 1.5));
+    // 少しあとの波形（点線）
+    if (S.showGhost && !quizHides()) {
+      ctx.save();
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = C.ghost; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) { const x = (i / N) * XMAX, px = g.X(x), py = g.Y(yAt(x, S.t + S.T / 8)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 波形
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) { const x = (i / N) * XMAX, px = g.X(x), py = g.Y(yAt(x, S.t)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.stroke();
+
+    // 波源と波の先端
+    ctx.save();
+    ctx.font = '600 12px "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif'; ctx.fillStyle = C.accentInk; ctx.textBaseline = "bottom";
+    const sx = S.dir > 0 ? x0 : x1, sy = g.Y(yAt(S.dir > 0 ? 0 : XMAX, S.t));
+    ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.textAlign = S.dir > 0 ? "left" : "right";
+    ctx.fillText("波源", S.dir > 0 ? x0 + 6 : x1 - 6, PAD.t + 16);   // 枠の上はし（波形と重ならない）
+    const fx = frontX(S.t);
+    if (S.t > 0 && fx > 0 && fx < XMAX) {
+      const fpx = g.X(fx);
+      ctx.setLineDash([2, 3]); ctx.strokeStyle = C.accentInk; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(fpx, g.Y(0) - 26); ctx.lineTo(fpx, g.Y(0) + 26); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText("波の先端", Math.min(Math.max(fpx, x0 + 28), x1 - 28), g.Y(0) + 28);
+    }
+    ctx.restore();
+
+    // 選んだ点
+    const vmax = 2 * Math.PI * S.A / S.T;
+    for (const p of S.points) {
+      const col = COLORS[p.slot], px = g.X(p.x), py = g.Y(yAt(p.x, S.t));
+      ctx.save();
+      ctx.setLineDash([3, 4]); ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(px, PAD.t); ctx.lineTo(px, PAD.t + g.ph); ctx.stroke();
+      ctx.restore();
+      if (S.showArrow && !quizHides()) {
+        const v = vAt(p.x, S.t), len = 34 * Math.abs(v) / vmax;
+        if (len > 4) arrow(ctx, px, py, px, py - Math.sign(v) * (len + 8), col, 2.4);
+      }
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = col; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.font = 'italic bold 16px "Times New Roman", Times, serif'; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+      ctx.textAlign = "center"; ctx.textBaseline = "bottom";   // 名前は点線の上はし（グラフの外）に。波形と重ならないように
+      ctx.fillText(NAMES[p.slot], px, PAD.t - 2);
+    }
+
+    if (S.points.length === 0) {
+      ctx.fillStyle = C.muted; ctx.font = '13px "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif'; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("波形の上をタップして点を選ぶ", (x0 + x1) / 2, PAD.t + g.ph - 14);
+    }
+  }
+
+  function ytWindow() {
+    const W = 2 * S.T;
+    const start = Math.max(0, S.t - W * 7 / 8);   // 右に T/4 の余白を残して流す（点の名前を書くため）
+    return { start, end: start + W, W };
+  }
+
+  function drawYT() {
+    const { ctx, w, h } = setupCanvas(ytCanvas);
+    ctx.clearRect(0, 0, w, h);
+    const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+    const win = ytWindow();
+    const X = (t) => PAD.l + ((t - win.start) / win.W) * pw;
+    const Y = (y) => PAD.t + ph / 2 - (y / YMAX) * (ph / 2);
+    const g = { Y, ph };
+    const x1 = PAD.l + pw;
+
+    // t 目盛り（T/4 ごと。数字は s，T の倍数には T の印）
+    const q = quarter();
+    const kStart = Math.ceil(win.start / q - 1e-9), kEnd = Math.floor(win.end / q + 1e-9);
+    for (let k = kStart; k <= kEnd; k++) {
+      const tt = k * q, xx = X(tt);
+      ctx.strokeStyle = k % 4 === 0 ? C.lineStrong : C.line; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(xx, PAD.t); ctx.lineTo(xx, PAD.t + ph); ctx.stroke();
+      ctx.fillStyle = C.muted; ctx.font = SANS; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      if (pw / 8 > 30 || k % 2 === 0) ctx.fillText(String(Math.round(tt * 100) / 100), xx, PAD.t + ph + 6);
+      ctx.fillStyle = C.accentInk; ctx.font = 'italic 12px "Times New Roman", Times, serif'; ctx.textBaseline = "bottom";
+      if (k > 0 && (pw / 8 > 34 || k % 2 === 0)) ctx.fillText(quarterLabel(k), xx, PAD.t - 3);
+    }
+    drawAxesY(ctx, g, x1);
+    axisName(ctx, x1, Y(0), "t", "[s]");
+
+    if (S.points.length === 0) {
+      ctx.fillStyle = C.muted; ctx.font = '13px "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif'; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("点を選ぶと y–t グラフが出ます", PAD.l + pw / 2, PAD.t + ph / 2 - 22);
+      return;
+    }
+
+    // 予想に答える前は線をかくす（線の傾きから答えがわかってしまうため）
+    if (S.quiz && !S.quiz.started) {
+      ctx.fillStyle = C.muted; ctx.font = '13px "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif'; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("答えるまで かくしています", PAD.l + pw / 2, PAD.t + ph / 2 - 22);
+      return;
+    }
+    // 各点の y–t（t = 0 から今の時刻まで）
+    const tEnd = S.t;
+    for (const p of S.points) {
+      const col = COLORS[p.slot];
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      const n = Math.max(2, Math.ceil(((tEnd - win.start) / win.W) * pw * 1.5));
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const t = win.start + (i / n) * (tEnd - win.start);
+        const px = X(t), py = Y(yAt(p.x, t));
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+      const px = X(tEnd), py = Y(yAt(p.x, tEnd));
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    // 今の時刻の丸の横に名前（色だけで見分けなくてよいように）。重なるときは上下にずらす
+    const tags = S.points.map((p) => ({ p, y: Y(yAt(p.x, tEnd)) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 15) tags[i].y = tags[i - 1].y + 15;
+    ctx.font = 'italic bold 14px "Times New Roman", Times, serif'; ctx.textBaseline = "middle";
+    const ex = X(tEnd), right = ex + 22 < x1;
+    ctx.textAlign = right ? "left" : "right";
+    for (const tg of tags) { ctx.fillStyle = COLORS[tg.p.slot]; ctx.fillText(NAMES[tg.p.slot], right ? ex + 8 : ex - 9, tg.y); }
+    // 今の時刻の線
+    ctx.save();
+    ctx.setLineDash([2, 4]); ctx.strokeStyle = C.muted; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(tEnd), PAD.t); ctx.lineTo(X(tEnd), PAD.t + ph); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- 表示の更新 ----------
+  function updateReadouts() {
+    const k = quarterIndex(S.t);
+    $("tView").innerHTML = fmt(S.t, 2) + "<small>s" + (k ? "（" + quarterLabel(k).replace("T", '<span class="q">T</span>') + "）" : "") + "</small>";
+    $("vView").innerHTML = fmt(S.lam / S.T, 2) + "<small>m/s</small>";
+    playBtn.textContent = S.playing ? "❚❚ 一時停止" : "▶\uFE0E 再生";
+    backBtn.disabled = S.t <= EPS || !!S.pending;
+    stepBtn.disabled = !!S.pending;
+    playBtn.disabled = !!S.pending;
+    const info = S.points.map((p) => {
+      const y = yAt(p.x, S.t);
+      return '<span style="color:' + COLORS[p.slot] + '">' + '<span class="q">' + NAMES[p.slot] + "</span> " + '<span class="q">y</span> = ' + fmt(y, 2) + " m</span>";
+    }).join("　");
+    const yi = $("ytInfo");
+    if (flashMsg) { yi.textContent = flashMsg; yi.style.color = "var(--warn)"; }
+    else { yi.innerHTML = info; yi.style.color = ""; }
+    $("scoreView").textContent = S.score.n ? "予想の正解 " + S.score.ok + " / " + S.score.n : "";
+    $("ghostChk").disabled = quizHides();
+    $("arrowChk").disabled = quizHides();
+  }
+
+  function renderChips() {
+    chipsEl.innerHTML = "";
+    if (S.points.length === 0) {
+      const s = document.createElement("span"); s.className = "chip-hint"; s.textContent = "まだ点を選んでいません。";
+      chipsEl.appendChild(s); return;
+    }
+    for (const p of [...S.points].sort((a, b) => a.slot - b.slot)) {
+      const c = document.createElement("span"); c.className = "chip";
+      c.innerHTML = '<span class="dot" style="background:' + COLORS[p.slot] + '"></span><b>' + NAMES[p.slot] + "</b>&nbsp;<span><span class=\"q\">x</span> = " + fmt(p.x, 2) + " m</span>";
+      const mk = (label, aria, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", aria); b.addEventListener("click", fn); return b; };
+      c.appendChild(mk("◀\uFE0E", NAMES[p.slot] + " を左へ λ/8", () => movePoint(p, -1)));
+      c.appendChild(mk("▶\uFE0E", NAMES[p.slot] + " を右へ λ/8", () => movePoint(p, 1)));
+      const del = mk("×", NAMES[p.slot] + " を消す", () => removePoint(p)); del.className = "del"; c.appendChild(del);
+      chipsEl.appendChild(c);
+    }
+    if (S.points.length >= 2) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.textContent = "点をすべて消す";
+      b.addEventListener("click", () => { S.points = []; pointsChanged(); });
+      chipsEl.appendChild(b);
+    }
+  }
+
+  function draw() { drawYX(); drawYT(); updateReadouts(); }
+
+  // ---------- 点の操作 ----------
+  function occupied(x, except) { return S.points.some((q) => q !== except && Math.abs(q.x - x) < 1e-6); }
+  function addPoint(x) {
+    if (S.points.length >= MAX_POINTS) { flash("点は3つまでです。消すときは点の × を押してください。"); return null; }
+    if (occupied(x)) return null;
+    const used = S.points.map((p) => p.slot);
+    const slot = [0, 1, 2].find((s) => !used.includes(s));
+    const p = { slot, x };
+    S.points.push(p);
+    pointsChanged();
+    return p;
+  }
+  function movePoint(p, d) {
+    let x = snapX(p.x + d * snapStep());
+    let guard = 0;
+    while (occupied(x, p) && guard++ < 50) x = snapX(x + d * snapStep());
+    if (occupied(x, p)) return;
+    if (x === p.x) return;
+    p.x = x; pointsChanged();
+  }
+  function removePoint(p) { S.points = S.points.filter((q) => q !== p); pointsChanged(); }
+  function pointsChanged() {
+    if (S.quiz) cancelQuiz();
+    renderChips(); draw();
+  }
+
+  let flashMsg = "", flashTimer = null;
+  function flash(msg) {
+    flashMsg = msg; updateReadouts();
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { flashMsg = ""; updateReadouts(); }, 2500);
+  }
+
+  // タップ・ドラッグ
+  // 指をはなした位置に点を置く。近くの点に触れて横に 6px 以上動かしたら，その点をドラッグする。
+  // 縦に動いたときは画面のスクロールとみなし，何もしない。
+  let tap = null;
+  function eventX(e) { const r = yxCanvas.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; }
+  yxCanvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const { px, py } = eventX(e), g = yxGeom();
+    if (px < PAD.l - 14 || px > PAD.l + g.pw + 14) return;
+    let near = null, bd = 22;
+    for (const p of S.points) { const d = Math.abs(g.X(p.x) - px); if (d < bd) { bd = d; near = p; } }
+    tap = { id: e.pointerId, px, py, near, dragging: false };
+    try { yxCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  yxCanvas.addEventListener("pointermove", (e) => {
+    if (!tap || e.pointerId !== tap.id) return;
+    const { px, py } = eventX(e);
+    if (!tap.dragging) {
+      if (tap.near && Math.abs(px - tap.px) >= 6 && Math.abs(px - tap.px) >= Math.abs(py - tap.py)) tap.dragging = true;
+      else { if (Math.hypot(px - tap.px, py - tap.py) > 12) tap = null; return; }
+    }
+    const x = snapX(yxGeom().invX(px));
+    if (x !== tap.near.x && !occupied(x, tap.near)) { tap.near.x = x; pointsChanged(); }
+  });
+  yxCanvas.addEventListener("pointerup", (e) => {
+    if (!tap || e.pointerId !== tap.id) return;
+    if (!tap.dragging) {
+      const x = snapX(yxGeom().invX(tap.px));
+      if (!occupied(x)) addPoint(x);
+    }
+    tap = null;
+  });
+  yxCanvas.addEventListener("pointercancel", () => { tap = null; });
+  yxCanvas.addEventListener("lostpointercapture", () => { tap = null; });
+
+  // ---------- 再生・コマ送り ----------
+  let lastTs = null, rafId = 0;
+  function loop(ts) {
+    rafId = 0;
+    if (!S.playing) { lastTs = null; return; }
+    if (lastTs !== null) {
+      const dt = Math.min(0.1, (ts - lastTs) / 1000);
+      S.t += dt * S.speed;
+      checkReveal();
+    }
+    lastTs = ts;
+    draw();
+    rafId = requestAnimationFrame(loop);
+  }
+  function stopLoop() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } lastTs = null; }
+  function play() { if (S.playing) return; S.playing = true; stopLoop(); rafId = requestAnimationFrame(loop); draw(); }
+  function pause() { S.playing = false; stopLoop(); draw(); }
+  function stepQuarter(d) {
+    S.playing = false; stopLoop();
+    const q = quarter();
+    const k = d > 0 ? Math.floor(S.t / q + 1e-6) + 1 : Math.ceil(S.t / q - 1e-6) - 1;
+    S.t = Math.max(0, k * q);
+    checkReveal(d > 0);   // コマ送りで進めたときは，進んだ幅によらず結果を出す
+    draw();
+  }
+  function reset() { S.playing = false; stopLoop(); S.t = 0; cancelQuiz(); draw(); }
+
+  // 予想モードでは，再生・コマ送りの前に予想を聞く
+  function request(action) {
+    if (S.predictMode && S.points.length > 0 && !(S.quiz && !S.quiz.revealed && S.quiz.started)) {
+      if (S.playing) pause();   // 動いたまま予想を聞かない
+      if (!S.quiz || S.quiz.revealed || Math.abs(S.quiz.t0 - S.t) > 1e-9) startQuiz();
+      S.pending = action;
+      renderQuiz(); draw();
+      return;
+    }
+    run(action);
+  }
+  function run(action) { if (action === "play") play(); else if (action === "step") stepQuarter(1); }
+
+  playBtn.addEventListener("click", () => { if (S.playing) pause(); else request("play"); });
+  stepBtn.addEventListener("click", () => request("step"));
+  backBtn.addEventListener("click", () => { cancelQuiz(); stepQuarter(-1); });
+  resetBtn.addEventListener("click", reset);
+
+  // ---------- 予想モード ----------
+  function startQuiz() {
+    S.quiz = {
+      t0: S.t, started: false, revealed: false,
+      items: [...S.points].sort((a, b) => a.slot - b.slot).map((p) => ({ slot: p.slot, x: p.x, pred: null, actual: nextDir(p.x, S.t) })),
+    };
+  }
+  function cancelQuiz() { S.quiz = null; S.pending = null; renderQuiz(); }
+  function answer(item, d) {
+    item.pred = d;
+    if (S.quiz.items.every((it) => it.pred !== null)) {
+      S.quiz.started = true;
+      const act = S.pending; S.pending = null;
+      renderQuiz();
+      run(act);
+    } else renderQuiz();
+    updateReadouts();
+  }
+  function checkReveal(force) {
+    const qz = S.quiz;
+    if (!qz || !qz.started || qz.revealed) return;
+    if (S.t >= qz.t0 + S.T / 8 - 1e-9 || (force && S.t > qz.t0)) {
+      qz.revealed = true;
+      for (const it of qz.items) { S.score.n++; if (it.pred === it.actual) S.score.ok++; it.laterStart = it.actual === 0 && reached(it.x, S.t); }
+      renderQuiz();
+    }
+  }
+  const dirWord = (d) => (d > 0 ? "上へ" : d < 0 ? "下へ" : "止まったまま");
+  function renderQuiz() {
+    const qz = S.quiz;
+    if (!S.predictMode || !qz) { predictBox.hidden = true; return; }
+    predictBox.hidden = false;
+    predictList.innerHTML = "";
+    const k = quarterIndex(qz.t0);
+    const tWord = "t = " + fmt(qz.t0, 2) + " s" + (k ? "（" + quarterLabel(k) + "）" : "");
+    predictTitle.textContent = qz.revealed ? "結果：" + tWord + " の直後の動き" : "予想しよう：" + tWord + " の直後，点は上へ動く？下へ動く？それとも止まったまま？";
+    for (const it of qz.items) {
+      const row = document.createElement("div"); row.className = "pq";
+      const who = document.createElement("span"); who.className = "who";
+      who.innerHTML = '<span class="dot" style="background:' + COLORS[it.slot] + '"></span>点 <b>' + NAMES[it.slot] + "</b>";
+      row.appendChild(who);
+      if (!qz.revealed) {
+        for (const d of [1, -1, 0]) {
+          const b = document.createElement("button"); b.type = "button"; b.className = "btn small";
+          b.textContent = d > 0 ? "↑ 上へ" : d < 0 ? "↓ 下へ" : "止まったまま";
+          b.setAttribute("aria-pressed", String(it.pred === d));
+          b.disabled = qz.started;
+          b.addEventListener("click", () => answer(it, d));
+          row.appendChild(b);
+        }
+      } else {
+        const ok = it.pred === it.actual;
+        const r = document.createElement("span"); r.className = "res " + (ok ? "ok" : "ng");
+        r.textContent = "予想 " + dirWord(it.pred) + " → 実際 " + dirWord(it.actual) + (ok ? "　正解" : "　不正解") + (it.laterStart ? "（そのあと波が届いて，上へ動き出した）" : "");
+        row.appendChild(r);
+      }
+      predictList.appendChild(row);
+    }
+    if (qz.revealed) predictSub.textContent = "もう一度予想するときは，一時停止してから再生かコマ送りを押してください。";
+    else if (qz.started) predictSub.textContent = "動きを確かめています…";
+    else predictSub.textContent = "すべての点に答えると，動き出します。";
+  }
+
+  // ---------- 設定 ----------
+  function paramsChanged() {
+    S.playing = false; stopLoop(); S.t = 0;
+    for (const p of S.points) p.x = snapX(p.x);
+    // 波長を変えて同じ位置に重なった点は消す
+    const seen = new Set();
+    S.points = S.points.filter((p) => { const key = p.x.toFixed(6); if (seen.has(key)) return false; seen.add(key); return true; });
+    cancelQuiz(); renderChips(); draw();
+  }
+  document.querySelectorAll('input[name="dir"]').forEach((r) => r.addEventListener("change", () => { S.dir = Number(document.querySelector('input[name="dir"]:checked').value); paramsChanged(); }));
+  $("ampSel").addEventListener("change", (e) => { S.A = Number(e.target.value); paramsChanged(); });
+  $("lamSel").addEventListener("change", (e) => { S.lam = Number(e.target.value); paramsChanged(); });
+  $("perSel").addEventListener("change", (e) => { S.T = Number(e.target.value); paramsChanged(); });
+  $("speedSel").addEventListener("change", (e) => { S.speed = Number(e.target.value); });
+  $("predictChk").addEventListener("change", (e) => { S.predictMode = e.target.checked; S.score = { ok: 0, n: 0 }; cancelQuiz(); draw(); });
+  $("ghostChk").addEventListener("change", (e) => { S.showGhost = e.target.checked; draw(); });
+  $("arrowChk").addEventListener("change", (e) => { S.showArrow = e.target.checked; draw(); });
+
+  // キーボード（スペース：再生/一時停止，←→：T/4）
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (e.repeat || tag === "SELECT" || tag === "INPUT" || tag === "BUTTON" || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === " ") { e.preventDefault(); if (!S.pending) playBtn.click(); }
+    else if (e.key === "ArrowRight") { if (!S.pending) stepBtn.click(); }
+    else if (e.key === "ArrowLeft") { if (!backBtn.disabled) backBtn.click(); }
+  });
+
+  // 画面サイズが変わったら描きなおす
+  if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(yxCanvas);
+  window.addEventListener("resize", draw);
+
+  // 最初の状態をフォームから読む（ブラウザが前回の選択を残す場合に合わせる）
+  S.dir = Number((document.querySelector('input[name="dir"]:checked') || { value: 1 }).value);
+  S.A = Number($("ampSel").value); S.lam = Number($("lamSel").value); S.T = Number($("perSel").value);
+  S.speed = Number($("speedSel").value);
+  S.predictMode = $("predictChk").checked; S.showGhost = $("ghostChk").checked; S.showArrow = $("arrowChk").checked;
+  renderChips(); draw();
+
+  // 点検用
+  window.__wave = { S, yAt, vAt, nextDir, snapX, addPoint, stepQuarter, request, answer, reset };
+})();
+</script>
+</body>
+</html>
