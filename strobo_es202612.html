@@ -69,8 +69,9 @@
   .tip svg { width: 100%; height: auto; display: block; }
   .tip figcaption { font-size: 0.95rem; line-height: 1.55; color: var(--ink-2); margin-top: 4px; }
   .tip figcaption b { display: block; font-size: 1.1rem; color: var(--ink); }
-  .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 560px) { .choices { grid-template-columns: minmax(0, 1fr); } }
+  .choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) { .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 420px) { .choices { grid-template-columns: minmax(0, 1fr); } }
   .choice { position: relative; display: block; }
   .choice input { position: absolute; opacity: 0; pointer-events: none; }
   .choice .face { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 60px; border: 3px solid var(--line-strong); border-radius: 22px; padding: 12px 10px; cursor: pointer; background: #fff; text-align: center; }
@@ -164,13 +165,13 @@
   <header class="hero">
     <div class="school-badge">小学校 理科</div>
     <h1>動きをかさねて見よう</h1>
-    <p class="lede">動いている物を動画にとると，同じ時間ごとの写真を1まいにかさねられるよ。どんなふうに動いたかが，ひと目で分かるね。</p>
+    <p class="lede">動いている物を動画にとると，同じ時間ごとの写真を1まいにかさねられるよ。動画をえらぶだけで，アプリが動いている所を見つけて かさねてくれるよ。どんなふうに動いたかが，ひと目で分かるね。</p>
   </header>
 
   <ol class="flow" aria-label="すすめかた">
     <li class="f1"><b>①</b>とる</li>
-    <li class="f2"><b>②</b>えらぶ</li>
-    <li class="f3"><b>③</b>かさねる</li>
+    <li class="f2"><b>②</b>アプリがえらぶ</li>
+    <li class="f3"><b>③</b>アプリがかさねる</li>
     <li class="f4"><b>④</b>みる</li>
   </ol>
 
@@ -243,32 +244,36 @@
       </div>
     </figure>
     <p class="msg hidden" id="loadMsg"></p>
+    <div class="bar hidden" id="autoScanBox"><div id="autoScanBar"></div></div>
   </section>
 
   <!-- ② えらぶ -->
   <section class="card dim" id="card2">
-    <h2 class="card-title"><span class="num n2">2</span><span>使う所と，何秒ごとかを えらぼう</span></h2>
+    <h2 class="card-title"><span class="num n2">2</span><span>使う所と，何秒ごとか（アプリがえらぶよ）</span></h2>
+    <p class="msg" id="autoScanMsg">①で動画をとるか，えらぶと，アプリが 動いている所を さがすよ。</p>
     <video id="video" class="media hidden" controls playsinline muted preload="auto"></video>
     <div class="range-box">
-      <p style="margin:0 0 4px"><b>使う所をえらぼう</b>：◀ ▶ で 1コマずつ すすめて，動き始めの所で「✓ ここから」，動き終わりの所で「✓ ここまで」をおそう。下の 写真の列を ゆびで なぞっても 動かせるよ。</p>
+      <p style="margin:0 0 4px"><b>使う所</b>：アプリが「ここから」「ここまで」の はたを立てるよ。ずれていたら，◀ ▶ で すすめて「✓ ここから」「✓ ここまで」をおして なおしてね。なおすと，自動で かさねなおすよ。</p>
       <div id="tl"></div>
     </div>
     <p style="margin:18px 0 0"><b>何秒ごとの写真にするか</b></p>
     <div class="choices" role="radiogroup" aria-label="何秒ごとの写真にするか" style="margin-top:8px">
+      <label class="choice"><input type="radio" name="iv" value="auto" checked><span class="face"><b>おまかせ</b><span id="lab3">だいたい10まい</span>
+        <svg viewBox="0 0 200 34" aria-hidden="true"><g fill="#e2a32b"><circle cx="12" cy="17" r="6"/><circle cx="31" cy="17" r="6"/><circle cx="50" cy="17" r="6"/><circle cx="69" cy="17" r="6"/><circle cx="88" cy="17" r="6"/><circle cx="107" cy="17" r="6"/><circle cx="126" cy="17" r="6"/><circle cx="145" cy="17" r="6"/><circle cx="164" cy="17" r="6"/><circle cx="183" cy="17" r="6"/></g></svg></span></label>
       <label class="choice"><input type="radio" name="iv" value="0.1"><span class="face"><b>こまかく</b><span id="lab0">0.1秒ごと</span>
         <svg viewBox="0 0 200 34" aria-hidden="true"><g fill="#e2a32b"><circle cx="14" cy="17" r="8"/><circle cx="38" cy="17" r="8"/><circle cx="62" cy="17" r="8"/><circle cx="86" cy="17" r="8"/><circle cx="110" cy="17" r="8"/><circle cx="134" cy="17" r="8"/><circle cx="158" cy="17" r="8"/><circle cx="182" cy="17" r="8"/></g></svg></span></label>
-      <label class="choice"><input type="radio" name="iv" value="0.2" checked><span class="face"><b>ふつう</b><span id="lab1">0.2秒ごと</span>
+      <label class="choice"><input type="radio" name="iv" value="0.2"><span class="face"><b>ふつう</b><span id="lab1">0.2秒ごと</span>
         <svg viewBox="0 0 200 34" aria-hidden="true"><g fill="#e2a32b"><circle cx="14" cy="17" r="8"/><circle cx="57" cy="17" r="8"/><circle cx="100" cy="17" r="8"/><circle cx="143" cy="17" r="8"/><circle cx="186" cy="17" r="8"/></g></svg></span></label>
       <label class="choice"><input type="radio" name="iv" value="0.5"><span class="face"><b>あらく</b><span id="lab2">0.5秒ごと</span>
         <svg viewBox="0 0 200 34" aria-hidden="true"><g fill="#e2a32b"><circle cx="14" cy="17" r="8"/><circle cx="100" cy="17" r="8"/><circle cx="186" cy="17" r="8"/></g></svg></span></label>
     </div>
-    <p style="margin-top:12px">まよったら「ふつう」。写真が重なってごちゃごちゃしたら「あらく」，すき間が大きすぎたら「こまかく」にしよう。</p>
+    <p style="margin-top:12px">ふつうは「おまかせ」のままでいいよ。写真が重なってごちゃごちゃしたら「あらく」，すき間が大きすぎたら「こまかく」にしよう。</p>
   </section>
 
   <!-- ③ かさねる -->
   <section class="card dim" id="card3">
-    <h2 class="card-title"><span class="num n3">3</span><span>写真をかさねよう</span></h2>
-    <p id="pickLead"><b>おいかける物をきめよう</b>：下の写真で，動く物を ゆびで さわってね。</p>
+    <h2 class="card-title"><span class="num n3">3</span><span>写真をかさねよう（アプリがかさねるよ）</span></h2>
+    <p id="pickLead"><b>おいかける物</b>：アプリが 動く物を見つけて，みどりの丸で かこむよ。ちがう物を かこんでいたら，おいかけたい物を ゆびで さわってね。さわると，かさねなおすよ。</p>
     <canvas id="pickCv" class="trk-pick hidden" aria-label="動く物をえらぶ写真"></canvas>
     <p class="msg" id="pickMsg">①で動画をとるか，えらぶと，ここに写真が出るよ。</p>
     <div class="btn-row lost-row hidden" id="lostRow" style="margin:10px 0 4px">
@@ -1070,6 +1075,13 @@
         draw();
       },
       clear() { set[0] = set[1] = false; draw(); },
+      setFlags(imgs) {   // 旗の小さな画像（自動で選んだときに，調べたコマから描く）
+        imgs.forEach((im, j) => {
+          if (!im || !im.width) return;
+          const c = flag[j].querySelector("canvas"), g = c.getContext("2d"), s = Math.max(c.width / im.width, c.height / im.height), cw = c.width / s, chh = c.height / s;
+          try { g.drawImage(im, (im.width - cw) / 2, (im.height - chh) / 2, cw, chh, 0, 0, c.width, c.height); } catch (e) { /* 描けないときは空のまま */ }
+        });
+      },
       refresh() { draw(); },
       stop: stopLoop,
       go,
@@ -1077,6 +1089,222 @@
     };
   }
   /* ==== コマ送りタイムライン ここまで ==== */
+  /* ==== 自動で範囲と対象を決める（AUTO） ==== */
+  /* 小さくしたコマを並べて，背景（中央値）と違う部分のかたまりをコマからコマへつなぎ，
+     「長く写っていて，なめらかに動き，画面の端にくっついていない」かたまりを対象とする。
+     使う範囲は，その対象が動き始めてから止まる（または画面の端にかかる）まで。 */
+  const AUTO = (() => {
+    const SW = 240;                       // 調べるときの幅 [px]
+    function sizeFor(vw, vh) { const k = SW / Math.max(1, vw); return { w: SW, h: Math.max(2, Math.round(vh * k)) }; }
+    function samplesFor(nF, maxN) { maxN = maxN || 100; const st = Math.max(1, Math.ceil((nF - 1) / (maxN - 1))); const ks = []; for (let k = 0; k < nF; k += st) ks.push(k); if (ks[ks.length - 1] !== nF - 1) ks.push(nF - 1); return ks; }
+    function median(list, n) {
+      const out = new Uint8ClampedArray(n * 3), m = list.length, a = new Uint8Array(m);
+      for (let p = 0; p < n; p++) for (let c = 0; c < 3; c++) {
+        for (let k = 0; k < m; k++) { const v = list[k][p * 4 + c]; let j = k; while (j > 0 && a[j - 1] > v) { a[j] = a[j - 1]; j--; } a[j] = v; }
+        out[p * 3 + c] = a[m >> 1];
+      }
+      return out;
+    }
+    function blobs(d, bg, w, h) {
+      const n = w * h, df = new Uint8Array(n);
+      let sf = 0, sb = 0;
+      for (let p = 0; p < n; p++) { sf += d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]; sb += bg[p * 3] + bg[p * 3 + 1] + bg[p * 3 + 2]; }
+      const g = sb > 0 && sf > 0 ? sb / sf : 1;     // 明るさのゆれをならす
+      const hist = new Uint32Array(256);
+      for (let p = 0; p < n; p++) {
+        const v = Math.max(Math.abs(d[p * 4] * g - bg[p * 3]), Math.abs(d[p * 4 + 1] * g - bg[p * 3 + 1]), Math.abs(d[p * 4 + 2] * g - bg[p * 3 + 2]));
+        df[p] = v > 255 ? 255 : v; hist[df[p]]++;
+      }
+      let acc = 0, q50 = 0; for (; q50 < 256; q50++) { acc += hist[q50]; if (acc >= n / 2) break; }
+      const T = Math.max(24, q50 * 3 + 10);
+      const on = new Uint8Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let c = 0;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && df[yy * w + xx] > T) c++; } }
+        if (c >= 5) on[y * w + x] = 1;
+      }
+      const lab = new Int32Array(n), out = [], st = new Int32Array(n), minA = Math.max(5, Math.round(n * 0.00015)), maxA = n * 0.25;
+      let id = 0;
+      for (let s = 0; s < n; s++) {
+        if (!on[s] || lab[s]) continue;
+        id++; let sp = 0; st[sp++] = s; lab[s] = id;
+        let a = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+        while (sp) {
+          const p = st[--sp], x = p % w, y = (p / w) | 0;
+          a++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (x > 0 && on[p - 1] && !lab[p - 1]) { lab[p - 1] = id; st[sp++] = p - 1; }
+          if (x < w - 1 && on[p + 1] && !lab[p + 1]) { lab[p + 1] = id; st[sp++] = p + 1; }
+          if (y > 0 && on[p - w] && !lab[p - w]) { lab[p - w] = id; st[sp++] = p - w; }
+          if (y < h - 1 && on[p + w] && !lab[p + w]) { lab[p + w] = id; st[sp++] = p + w; }
+        }
+        if (a < minA || a > maxA) continue;
+        out.push({ a, cx: sx / a, cy: sy / a, x0, y0, x1, y1, edge: x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2 });
+      }
+      return out;
+    }
+    /* かたまりをコマからコマへつなぐ */
+    function link(per, ks) {
+      const tracks = [], open = [];
+      for (let i = 0; i < per.length; i++) {
+        const cs = per[i].slice().sort((p, q) => q.a - p.a), used = new Set();
+        for (const tr of open) {
+          const L = tr.pts[tr.pts.length - 1], gap = i - tr.li;
+          const P = tr.pts.length >= 2 ? tr.pts[tr.pts.length - 2] : null;
+          const vx = P ? (L.cx - P.cx) / (L.i - P.i) : 0, vy = P ? (L.cy - P.cy) / (L.i - P.i) : 0;
+          const px = L.cx + vx * gap, py = L.cy + vy * gap, sz = Math.sqrt(L.a);
+          const gate = Math.max(6, 2.5 * sz, 1.6 * Math.hypot(vx, vy) * gap);
+          let best = -1, bd = Infinity;
+          cs.forEach((c, j) => {
+            if (used.has(j)) return;
+            const r = c.a / L.a; if (r < 0.3 || r > 3.3) return;
+            const dd = Math.hypot(c.cx - px, c.cy - py); if (dd < gate && dd < bd) { bd = dd; best = j; }
+          });
+          if (best >= 0) { used.add(best); tr.pts.push(Object.assign({ i, k: ks[i] }, cs[best])); tr.li = i; }
+        }
+        for (let j = 0; j < open.length; j++) if (i - open[j].li > 3) { tracks.push(open[j]); open.splice(j, 1); j--; }
+        cs.forEach((c, j) => { if (!used.has(j)) open.push({ pts: [Object.assign({ i, k: ks[i] }, c)], li: i }); });
+      }
+      return tracks.concat(open);
+    }
+    function scoreOf(tr) {
+      const p = tr.pts, n = p.length;
+      if (n < 4) return 0;
+      const szs = p.map((q) => Math.max(q.x1 - q.x0 + 1, q.y1 - q.y0 + 1)).sort((a, b) => a - b), size = szs[n >> 1];
+      let D = 0; for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b += Math.max(1, (n / 30) | 0)) D = Math.max(D, Math.hypot(p[a].cx - p[b].cx, p[a].cy - p[b].cy));
+      if (D < 1.0 * size) return 0;
+      const edge = p.filter((q) => q.edge).length / n;
+      const as = p.map((q) => q.a), am = as.reduce((s, v) => s + v, 0) / n, cv = Math.sqrt(as.reduce((s, v) => s + (v - am) * (v - am), 0) / n) / am;
+      // がたつき：加速度の変わり方（3階差分）。一定の加速度（落下・斜面）は 0 になる
+      const vel = [], acc = [];
+      for (let a = 1; a < n; a++) { const dt = p[a].i - p[a - 1].i; vel.push({ x: (p[a].cx - p[a - 1].cx) / dt, y: (p[a].cy - p[a - 1].cy) / dt, t: (p[a].i + p[a - 1].i) / 2 }); }
+      for (let a = 1; a < vel.length; a++) { const dt = vel[a].t - vel[a - 1].t; acc.push({ x: (vel[a].x - vel[a - 1].x) / dt, y: (vel[a].y - vel[a - 1].y) / dt }); }
+      let jit = 0;
+      for (let a = 1; a < acc.length; a++) jit += Math.hypot(acc[a].x - acc[a - 1].x, acc[a].y - acc[a - 1].y) / size;
+      jit = acc.length > 1 ? jit / (acc.length - 1) : 0;
+      tr.size = size; tr.D = D; tr.edgeFrac = edge;
+      return n * Math.min(D / size, 4) / 4 * (1 - edge) * (1 - edge) / (1 + cv) / (1 + 2 * jit);
+    }
+    /* 使う範囲：動き始め〜止まる（画面の端にかかるコマは外す） */
+    function rangeOf(tr) {
+      const p = tr.pts, n = p.length, thr = Math.max(0.7, 0.06 * tr.size);
+      // 画面の端にかからないコマが続くいちばん長い所（手や腕とつながったコマ・はみ出したコマを外す）
+      // 区切りが2つ以上あるときは，いちばん大きく動いた所（止まっていただけの所は選ばない）
+      let bs = 0, be = -1, a0 = -1, bv = -1;
+      for (let a = 0; a <= n; a++) {
+        if (a < n && !p[a].edge) { if (a0 < 0) a0 = a; continue; }
+        if (a0 >= 0) {
+          let ext = 0; for (let b = a0; b < a; b++) ext = Math.max(ext, Math.hypot(p[b].cx - p[a0].cx, p[b].cy - p[a0].cy));
+          const v = Math.min(ext, 2 * tr.size) * 1000 + (a - a0);
+          if (v > bv) { bv = v; bs = a0; be = a - 1; }
+        }
+        a0 = -1;
+      }
+      if (be < bs) return { s: 0, e: -1 };
+      let s = bs, e = be;
+      for (let a = bs + 1; a <= be; a++) if (Math.hypot(p[a].cx - p[bs].cx, p[a].cy - p[bs].cy) > thr) { s = a - 1; break; }
+      for (let a = be - 1; a >= bs; a--) if (Math.hypot(p[a].cx - p[be].cx, p[a].cy - p[be].cy) > thr) { e = a + 1; break; }
+      return { s, e };
+    }
+    function pass(frames, ks, w, h, idx) {
+      const n = w * h, nb = Math.min(15, idx.length), lb = [];
+      for (let j = 0; j < nb; j++) lb.push(frames[idx[Math.min(idx.length - 1, Math.round((j + 0.5) * idx.length / nb - 0.5))]]);
+      const bg = median(lb, n);
+      const tracks = link(frames.map((d) => blobs(d, bg, w, h)), ks);
+      let best = null, bs = 0;
+      for (const tr of tracks) { const s = scoreOf(tr); tr.score = s; if (s > bs) { bs = s; best = tr; } }
+      if (!best || bs < 1.5) return null;
+      const r = rangeOf(best);
+      if (r.e - r.s < 2) return null;
+      const cp = (q) => ({ k: q.k, i: q.i, cx: q.cx, cy: q.cy, x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, edge: q.edge });
+      const pts = best.pts.slice(r.s, r.e + 1).map(cp);
+      return { found: true, w, h, k0: pts[0].k, k1: pts[pts.length - 1].k, i0: best.pts[r.s].i, i1: best.pts[r.e].i, pts, all: best.pts.map(cp), size: best.size, score: bs };
+    }
+    function analyze(frames, ks, w, h) {
+      const all = frames.map((_, i) => i);
+      const r1 = pass(frames, ks, w, h, all);
+      if (!r1) return { found: false, w, h };
+      // 2回目：動いている間のコマだけで背景を作り直す（長く止まっていた物が背景に入るのを防ぐ）
+      const mid = all.filter((i) => i >= r1.i0 && i <= r1.i1);
+      if (mid.length < 5) return r1;
+      const r2 = pass(frames, ks, w, h, mid);
+      if (!r2) return r1;
+      const ov = Math.min(r1.k1, r2.k1) - Math.max(r1.k0, r2.k0);   // 同じ物をとらえているときだけ使う
+      return ov > 0.5 * (r1.k1 - r1.k0) ? r2 : r1;
+    }
+    /* その時刻（コマ番号 k）の対象の位置。フル画面の座標（W×H）で返す */
+    function posAt(res, k, W, H) {
+      if (!res || !res.found) return null;
+      const p = res.all, fx = W / res.w, fy = H / res.h;
+      if (k < p[0].k - 2 || k > p[p.length - 1].k + 2) return null;
+      let j = 0; while (j < p.length - 1 && p[j + 1].k <= k) j++;
+      const a = p[j], b = p[Math.min(p.length - 1, j + 1)], u = b.k > a.k ? Math.max(0, Math.min(1, (k - a.k) / (b.k - a.k))) : 0;
+      if (b.i - a.i > 3 && u > 0 && u < 1) return null;      // 調べたコマで3枚より長く見えなかった所は使わない
+      const L = (x, y) => x + (y - x) * u;
+      const hw = L((a.x1 - a.x0 + 1) / 2, (b.x1 - b.x0 + 1) / 2) * fx, hh = L((a.y1 - a.y0 + 1) / 2, (b.y1 - b.y0 + 1) / 2) * fy;
+      return { cx: (L(a.cx, b.cx) + 0.5) * fx, cy: (L(a.cy, b.cy) + 0.5) * fy, hw, hh, edge: a.edge || b.edge };
+    }
+    /* 範囲のコマ数から「10枚前後」になる間隔（コマ数）を選ぶ。きりのよい Δt（0.05・0.1・0.2 s など）を少しだけ優先 */
+    function stepFor(span, cap, fps) {
+      if (!(span > 0)) return 1;
+      const nice = (dt) => { const e = Math.pow(10, Math.floor(Math.log10(dt))), m = dt / e; return [1, 2, 2.5, 5].some((v) => Math.abs(m - v) < 1e-3); };
+      let best = 1, bs = Infinity;
+      for (let n = 1; n <= span; n++) {
+        const c = Math.floor(span / n) + 1;
+        if (c < 7) break;
+        let s = Math.abs(c - 10);
+        if (cap > 0 && nice(n / cap) && c >= 8 && c <= 13) s -= 2.1;
+        if (s < bs) { bs = s; best = n; }
+      }
+      return best;
+    }
+    /* となりのコマとの差が大きいコマが続く所（いちばん差の合計が大きい所）のコマ番号の範囲 */
+    function busiest(frames, ks, w, h) {
+      const n = w * h, thr = Math.max(20, n * 0.002), e = [0];
+      for (let i = 1; i < frames.length; i++) {
+        const A = frames[i - 1], B = frames[i]; let c = 0;
+        for (let p = 0; p < n * 4; p += 4) if (Math.max(Math.abs(A[p] - B[p]), Math.abs(A[p + 1] - B[p + 1]), Math.abs(A[p + 2] - B[p + 2])) > 30) c++;
+        e.push(c);
+      }
+      let best = null, bs = 0, a = -1, sum = 0;
+      for (let i = 0; i <= e.length; i++) {
+        if (i < e.length && e[i] > thr) { if (a < 0) { a = i; sum = 0; } sum += e[i]; continue; }
+        if (a >= 0 && sum > bs) { bs = sum; best = [ks[Math.max(0, a - 1)], ks[Math.min(ks.length - 1, i)]]; }
+        a = -1;
+      }
+      return best;
+    }
+    /* 動画を調べる。grab(k) は k コマ目を w×h に縮めた ImageData を返す関数 */
+    async function scan(grab, nF, vw, vh, opt) {
+      opt = opt || {};
+      const { w, h } = sizeFor(vw, vh), max = opt.max || 100;
+      const take = async (ks, p0, p1) => {
+        const fr = [];
+        for (let i = 0; i < ks.length; i++) {
+          if (opt.stop && opt.stop()) throw new Error("中止しました");
+          fr.push((await grab(ks[i], w, h)).data);
+          if (opt.prog) opt.prog(p0 + (p1 - p0) * (i + 1) / ks.length, 1);
+        }
+        return fr;
+      };
+      const ks = samplesFor(nF, max), st = ks.length > 1 ? ks[1] - ks[0] : 1;
+      const frames = await take(ks, 0, st > 1 ? 0.6 : 1);
+      let r = analyze(frames, ks, w, h); r.ks = ks; r.frames = frames;
+      let win = r.found ? [r.k0, r.k1] : null;
+      if (!r.found && st > 1) win = busiest(frames, ks, w, h);   // あらく調べて見つからないとき：コマの変化がいちばん続いた所
+      if (win && st > 1) {
+        // 長い動画：動いている所のまわりだけ，こまかく調べ直す
+        const a = Math.max(0, win[0] - st), b = Math.min(nF - 1, win[1] + st);
+        const ks2 = samplesFor(b - a + 1, max).map((k) => k + a);
+        const fr2 = await take(ks2, 0.6, 1);
+        const r2 = analyze(fr2, ks2, w, h);
+        if (r2.found && (!r.found || Math.min(r.k1, r2.k1) - Math.max(r.k0, r2.k0) > 0.5 * (r.k1 - r.k0))) { r = r2; r.ks = ks2; r.frames = fr2; }
+      }
+      if (opt.prog) opt.prog(1, 1);
+      return r;
+    }
+    return { sizeFor, samplesFor, analyze, posAt, stepFor, scan };
+  })();
+  /* ==== AUTO ここまで ==== */
   /* ==== 共通JS ここまで ==== */
 
   /* ---------- 補助 ---------- */
@@ -1186,10 +1414,12 @@
 
   /* ---------- 読み込み ---------- */
   async function loadFile(...args) {
-    if (!args[0] || busy) return;
+    if (!args[0]) return;
+    if (busy) { cancelWork(); for (let i = 0; i < 100 && busy; i++) await sleep(50); if (busy) return; }   // 調べている・追っている途中なら，止めてから新しい動画を読み込む
+    autoStop = false;
     loadGen++;                     // 重ねて選んだ動画の読み込みが全部終わるまでは押せないままにする
     loading = true; $("runBtn").disabled = true; $("runBtn").classList.remove("tl-ready");
-    try { await loadFile0(...args); } finally { if (--loadGen === 0) { loading = false; update(); if (duration) schedulePick(); } }
+    try { await loadFile0(...args); } finally { if (--loadGen === 0) { loading = false; update(); if (duration) { if (autoPending) autoSetup(); else schedulePick(); } } }
   }
   async function loadFile0(file, hintFps) {
     if (!file || busy) return;
@@ -1200,6 +1430,7 @@
     srcUrl = URL.createObjectURL(file);
     clearResult();
     pick = null; target = null; bgCache = null; pickCv.classList.add("hidden");
+    auto = null; autoPending = false; autoGen++; clearTimeout(autoTimer); $("autoScanBar").style.width = "0%";
     msg("loadMsg", "動画を読みこんでいるよ。少し待ってね。", ""); $("loadMsg").classList.remove("hidden");
     video.src = srcUrl; video.classList.remove("hidden");
     try {
@@ -1235,23 +1466,24 @@
     tl.load(duration);
     $("tInfo").textContent = "動画のコマ数 " + fpsText(fps) + " fps（" + how + "），長さ " + fmt(duration, 2) + " 秒，大きさ " + video.videoWidth + "×" + video.videoHeight;
     enableCard(2, true); enableCard(3, true);
-    msg("loadMsg", "動画を読みこんだよ。②にすすもう。", "ok");
+    msg("loadMsg", "動画を読みこんだよ。動いている所を さがしているよ……", "");
     update();
-    schedulePick();
+    autoPending = true;
   }
 
   /* ---------- 設定 ---------- */
   function settings() {
     const cap = parseFloat($("tCap").value) || fileFps || 30;
     const choice = document.querySelector('input[name="iv"]:checked');
-    const want = parseFloat($("tDt").value) > 0 ? parseFloat($("tDt").value) : parseFloat(choice ? choice.value : 0.2);
-    const n = Math.max(1, Math.round(want * cap));
     const fps = fileFps || cap;
-    const stepV = n / fps, dt = n / cap;
     const a = Math.max(0, Math.min(t0, duration)), b = Math.max(a, Math.min(t1, duration));
     // コマ番号で数える（最後のコマの始まりは (コマ数−1)/fps。動画の長さそのものの時刻にはコマがない）
     const nFr = Math.max(1, Math.floor(duration * fps + 1e-6)), kOf = (t) => Math.max(0, Math.min(nFr - 1, Math.floor(t * fps + 1e-3)));
     const k0 = kOf(a), k1 = kOf(b);
+    const autoIv = !(parseFloat($("tDt").value) > 0) && (!choice || choice.value === "auto");   // おまかせ：約10まいになる間隔
+    const want = parseFloat($("tDt").value) > 0 ? parseFloat($("tDt").value) : parseFloat(choice && choice.value !== "auto" ? choice.value : 0.2);
+    const n = autoIv ? AUTO.stepFor(k1 - k0, cap, fps) : Math.max(1, Math.round(want * cap));
+    const stepV = n / fps, dt = n / cap;
     const all = b > a && k1 > k0 ? Math.floor((k1 - k0) / n) + 1 : 0;
     const maxN = Math.max(2, Math.round(parseFloat($("tMax").value) || 40));
     return { cap, fps, n, k0, stepV, dt, t0: a, t1: b, all, count: Math.min(all, maxN), maxN, th: Math.max(1, parseFloat($("tTh").value) || 40) };
@@ -1260,6 +1492,8 @@
     const s = settings();
     const cap = s.cap;
     ["0.1", "0.2", "0.5"].forEach((v, i) => { $("lab" + i).textContent = fmtDt(Math.max(1, Math.round(parseFloat(v) * cap)) / cap) + "秒ごと"; });
+    const ac = document.querySelector('input[name="iv"]:checked');
+    $("lab3").textContent = duration && ac && ac.value === "auto" && !(parseFloat($("tDt").value) > 0) && s.all >= 2 ? fmtDt(s.dt) + "秒ごと・" + s.all + "まい" : "だいたい10まい";
     $("tT0").value = duration ? fmt(s.t0, 2) : ""; $("tT1").value = duration ? fmt(s.t1, 2) : "";
     $("runBtn").disabled = loading || busy || !duration || s.count < 2;
     const both = tl && tl.range().both;
@@ -1382,10 +1616,12 @@
       try {
         const bg = await ensureBg(s, pick.W, pick.H);
         const box = TRK.estimateBox(pick.img.data, bg.data.data, pick.W, pick.H, p.x, p.y, s.th);
+        if (!box.auto) { msg("pickMsg", "そこには 動く物が ないみたい。動く物を さわってね。", "err"); return; }
         target = { t: pick.t, box };
         drawPick();
         msg("pickMsg", "これを おいかけるよ。ちがうときは，もう一度 さわってね。", "ok");
       } finally { busy = false; update(); }
+      if (target && !target.auto && target.t === pick.t && !lostWait) build();
     })();
   }
   function waitRepick(img, pr) {
@@ -1397,6 +1633,77 @@
       lostWait = ok;
     });
   }
+
+  /* ---------- アプリが えらんで かさねる ---------- */
+  let auto = null, autoPending = false, autoTimer = null, autoGen = 0, autoStop = false;
+  function hintNear(h, track, st, W) { const L = track.slice().reverse().find(Boolean); return !!L && Math.hypot(h.cx - L.x, h.cy - L.y) < Math.max(6 * Math.max(st.hw, st.hh) * st.f, 0.25 * W); }
+  function cancelWork() { autoStop = true; autoGen++; clearTimeout(autoTimer);  if (lostWait) { const w = lostWait; lostWait = null; w({ quit: true }); } }
+  const scv = document.createElement("canvas"), sctx = scv.getContext("2d", { willReadFrequently: true });
+  function toCanvas(data, w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0); return c; }
+  let scrollNext = false;
+  async function autoSetup() {
+    autoPending = false; scrollNext = true;
+    if (!duration || busy || loading) return;
+    const my = loadSeq, fps = fileFps || 30, nFr = Math.max(1, Math.floor(duration * fps + 1e-6));
+    busy = true; update(); if (tl) tl.stop(); video.pause();
+    $("autoScanBox").classList.remove("hidden");
+    msg("autoScanMsg", "動いている所を さがしているよ……");
+    let r = null;
+    try {
+      r = await AUTO.scan(async (k, w, h) => {
+        scv.width = w; scv.height = h;
+        await seekTo(Math.min((k + 0.5) / fps, duration - 0.5 / fps));
+        sctx.drawImage(video, 0, 0, w, h); return sctx.getImageData(0, 0, w, h);
+      }, nFr, video.videoWidth, video.videoHeight, { stop: () => my !== loadSeq || autoStop, prog: (i, n) => { $("autoScanBar").style.width = (i / n * 100).toFixed(1) + "%"; } });
+    } catch (e) { r = null; }
+    finally { busy = false; $("autoScanBox").classList.add("hidden"); }
+    if (my !== loadSeq) return;
+    auto = r && r.found ? r : null;
+    if (auto) {
+      tl.setRange(auto.k0 / fps, auto.k1 / fps);
+      const i0 = r.ks.indexOf(auto.k0), i1 = r.ks.indexOf(auto.k1);
+      tl.setFlags([i0 >= 0 ? toCanvas(r.frames[i0], r.w, r.h) : null, i1 >= 0 ? toCanvas(r.frames[i1], r.w, r.h) : null]);
+      const rr = tl.range(); t0 = rr.t0; t1 = rr.t1;
+      msg("loadMsg", "動画を読みこんだよ。", "ok");
+      msg("autoScanMsg", "動いている所を見つけたよ（" + fmt(rr.t0, 1) + "秒 〜 " + fmt(rr.t1, 1) + "秒）。ずれていたら，下で なおしてね。", "ok");
+    } else {
+      msg("loadMsg", "動画を読みこんだよ。", "ok");
+      msg("autoScanMsg", "動いている物が 見つからなかったよ。下の はたで 使う所をえらんで，③で 動く物を さわってね。", "err");
+    }
+    if (r) r.frames = null;
+    update();
+    await autoBuild();
+  }
+  /* 見つけた物を おいかけて かさねる */
+  async function autoBuild() {
+    clearTimeout(autoTimer);
+    if (!auto || !duration) { schedulePick(); return; }
+    clearTimeout(pickTimer);
+    const my = ++autoGen;
+    while (pickBusy || busy) { await sleep(60); if (my !== autoGen) return; }
+    await refreshPick();
+    if (my !== autoGen || !pick || busy) return;
+    if (omode() === "target" && !(target && !target.auto && Math.abs(target.t - pick.t) < 1e-6)) {   // 自分でさわった物はそのまま
+      const s = settings(), W = pick.W, H = pick.H;
+      const p = AUTO.posAt(auto, s.k0, W, H);
+      if (!p) { target = null; drawPick(); msg("pickMsg", "動く物を ゆびで さわってね。"); return; }
+      busy = true; update();
+      try {
+        const bg = await ensureBg(s, W, H);
+        let box = { cx: p.cx, cy: p.cy, hw: Math.max(4, p.hw), hh: Math.max(4, p.hh) };
+        const e = TRK.estimateBox(pick.img.data, bg.data.data, W, H, p.cx, p.cy, s.th);
+        if (e.auto && Math.hypot(e.cx - p.cx, e.cy - p.cy) < Math.max(p.hw, p.hh) && e.hw * e.hh > 0.4 * box.hw * box.hh && e.hw * e.hh < 2.5 * box.hw * box.hh) box = e;
+        target = { t: pick.t, box, auto: true };
+        drawPick();
+        msg("pickMsg", "これを おいかけるよ。ちがうときは，おいかけたい物を さわってね。", "ok");
+      } catch (er) { target = null; msg("pickMsg", "動く物を ゆびで さわってね。"); }
+      finally { busy = false; update(); }
+      if (!target || my !== autoGen) return;
+    }
+    await build();
+  }
+  /* なおしたら，少し待ってから かさねなおす */
+  function scheduleAuto() { if (!duration) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => { if (auto) autoBuild(); else schedulePick(); }, 700); }
 
   async function build() {
     if (loading) return;
@@ -1415,6 +1722,7 @@
       const patches = [], tpat = [], track = [];
       let st = null, quit = false;
       for (let i = 0; i < s.count; i++) {
+        if (autoStop) throw new Error("中止しました");
         const img = await grab(frameTime(s, i), W, H);
         patches.push(extract(img, bg, W, H, s.th));
         let pos = null;
@@ -1422,7 +1730,11 @@
           if (i === 0) { st = TRK.create(img.data, W, H, target.box, 0); pos = { x: target.box.cx, y: target.box.cy }; }
           else {
             const r = TRK.next(st, img.data, i);
+            const hint = r.lost && auto ? AUTO.posAt(auto, s.k0 + i * s.n, W, H) : null;
+            const near = hint && !hint.edge && (target.auto || hintNear(hint, track, st, W));
             if (!r.lost) pos = { x: r.x, y: r.y };
+            else if (near) { const q = TRK.reinit(st, img.data, i, hint.cx, hint.cy); pos = { x: q.x, y: q.y }; }
+            else if (true) { /* 子どもに聞かず，この写真をとばす */ }
             else {
               const pr = { cx: r.x, cy: r.y, hw: st.hw * st.f, hh: st.hh * st.f };
               const a = await waitRepick(img, pr);
@@ -1446,7 +1758,9 @@
       if (tgt) msg("pickMsg", quit ? "ここで おいかけるのを やめたよ。" : "おいかけ おわったよ。", "ok");
       $("viewBox").classList.remove("hidden"); $("viewEmpty").classList.add("hidden"); enableCard(4, true);
       msg("runMsg", s.all > s.count ? "できたよ！　でも写真が多すぎたので，始めの" + s.count + "まいだけかさねたよ。②の「✓ ここから」「✓ ここまで」で，動いている所だけにしてみよう。" : "できたよ！　④で見てみよう。", "ok");
-      $("card4").scrollIntoView({ behavior: "smooth", block: "start" });
+      msg("loadMsg", "動画を読みこんで，かさねたよ。④で見てみよう。", "ok");
+      if (scrollNext) $("card4").scrollIntoView({ behavior: "smooth", block: "start" });   // はじめの1回と「かさねる！」のときだけ④へ
+      scrollNext = false;
     } catch (e) {
       msg("runMsg", "うまくかさねられなかったよ。もう一度ためしてね。", "err");
       if (tgt) msg("pickMsg", "とちゅうで とまったよ。", "err");   // 「おいかけているよ」を残さない
@@ -1503,7 +1817,7 @@
     res = null; pngBlob = null; stopPlay();
     $("viewBox").classList.add("hidden"); $("viewEmpty").classList.remove("hidden"); $("saveMsg").classList.add("hidden");
     enableCard(4, false); $("bar").style.width = "0";
-    msg("runMsg", "準備ができたら「かさねる！」をおしてね。");
+    msg("runMsg", auto ? "アプリが かさねているよ。まってね。" : "じゅんびが できたら「かさねる！」を おしてね。");
   }
 
   /* ---------- その場でとる（getUserMedia ＋ MediaRecorder） ---------- */
@@ -1537,7 +1851,8 @@
   }
   function recToggle() {
     if (recorder && recorder.state === "recording") { recorder.stop(); return; }
-    if (!camStream || busy) return;
+    if (!camStream) return;
+    if (busy) cancelWork();
     const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
     const type = types.find((t) => MediaRecorder.isTypeSupported(t)) || "";
     const st = camStream.getVideoTracks()[0].getSettings();
@@ -1568,24 +1883,24 @@
     $("recBtn").addEventListener("click", recToggle);
     $("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
     $("camFile").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
-    document.querySelectorAll('input[name="iv"]').forEach((r) => r.addEventListener("change", () => { $("tDt").value = ""; update(); }));
-    ["tDt", "tCap", "tTh", "tMax"].forEach((id) => $(id).addEventListener("input", () => { update(); schedulePick(); }));
-    $("tT0").addEventListener("change", () => { t0 = parseFloat($("tT0").value) || 0; tl.setRange(t0, NaN); const r = tl.range(); t0 = r.t0; t1 = r.t1; update(); schedulePick(); });
-    $("tT1").addEventListener("change", () => { const v = parseFloat($("tT1").value); t1 = Number.isFinite(v) ? v : duration; tl.setRange(NaN, t1); const r = tl.range(); t0 = r.t0; t1 = r.t1; update(); schedulePick(); });
+    document.querySelectorAll('input[name="iv"]').forEach((r) => r.addEventListener("change", () => { $("tDt").value = ""; update(); scheduleAuto(); }));
+    ["tDt", "tCap", "tTh", "tMax"].forEach((id) => $(id).addEventListener("input", () => { update(); scheduleAuto(); }));
+    $("tT0").addEventListener("change", () => { t0 = parseFloat($("tT0").value) || 0; tl.setRange(t0, NaN); const r = tl.range(); t0 = r.t0; t1 = r.t1; update(); scheduleAuto(); });
+    $("tT1").addEventListener("change", () => { const v = parseFloat($("tT1").value); t1 = Number.isFinite(v) ? v : duration; tl.setRange(NaN, t1); const r = tl.range(); t0 = r.t0; t1 = r.t1; update(); scheduleAuto(); });
     tl = makeTimeline($("tl"), {
       video, kid: true,
       words: { from: "✓ ここから", to: "✓ ここまで", flag0: "ここから", flag1: "ここまで", play: "▶ えらんだ所を見る", stop: "■ 止める", back: "少しもどる", back1: "1コマもどる", fwd1: "1コマすすむ", fwd: "少しすすむ", sec: "秒" },
       fps: () => fileFps || 30,
       busy: () => busy,
       info: rangeInfo,
-      onChange: (r) => { t0 = r.t0; t1 = r.t1; update(); schedulePick(); },
+      onChange: (r) => { t0 = r.t0; t1 = r.t1; update(); scheduleAuto(); },
     });
     tl.load(0);
     TRK.attachPicker(pickCv, { allowBox: false, enabled: () => !!pick && (!busy || !!lostWait), onPick });
     $("skipBtn").addEventListener("click", () => { if (lostWait) { const w = lostWait; lostWait = null; w({ skip: true }); } });
     $("quitBtn").addEventListener("click", () => { if (lostWait) { const w = lostWait; lostWait = null; w({ quit: true }); } });
     document.querySelectorAll('input[name="omode"]').forEach((r) => r.addEventListener("change", () => { if (res) { showStep(stepK); makePng(); } }));
-    $("runBtn").addEventListener("click", build);
+    $("runBtn").addEventListener("click", () => { scrollNext = true; build(); });
     $("prevBtn").addEventListener("click", () => { stopPlay(); showStep(stepK - 1); });
     $("nextBtn").addEventListener("click", () => { stopPlay(); showStep(stepK + 1); });
     $("allBtn").addEventListener("click", () => { stopPlay(); if (res) showStep(res.s.count - 1); });

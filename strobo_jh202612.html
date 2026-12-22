@@ -198,8 +198,13 @@
     </label>
     <div id="srcBox" class="hidden" style="margin-top:14px">
       <video id="video" class="media" controls playsinline muted preload="auto"></video>
-      <p class="note" style="margin-top:10px">使う範囲を決めます：◀ ▶ で1コマずつ（◀◀ ▶▶ は約 0.5 秒ずつ，押し続けると連続）送り，動き始めのコマで「✓ ここから」，動き終わりのコマで「✓ ここまで」を押します。帯を指でなぞっても動かせます。</p>
+      <p class="note" style="margin-top:10px">読み込むと，物体が動いている所を自動で選んで旗を付け，そのまま③の重ね写しまでつくります。ずれているときは ◀ ▶ で1コマずつ（◀◀ ▶▶ は約 0.5 秒ずつ，押し続けると連続）送り，「✓ ここから」「✓ ここまで」で直します。帯を指でなぞっても動かせます。</p>
       <div id="tl"></div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn" id="autoScanBtn" type="button" disabled>自動で選び直す</button>
+        <span class="status" id="autoScanMsg">動画を読み込むと，動いている所を自動で探します</span>
+      </div>
+      <div class="bar"><div id="autoScanBar"></div></div>
       <div class="grid-4" style="margin-top:12px">
         <div class="stat"><div class="stat-label">1秒間のコマ数</div><div class="stat-value" id="sFps">—<small>fps</small></div></div>
         <div class="stat"><div class="stat-label">1コマの時間</div><div class="stat-value" id="sFrame">—<small>s</small></div></div>
@@ -265,8 +270,9 @@
     <div class="btn-row">
       <span style="font-size:0.84rem;color:var(--muted);font-weight:600">何秒ごとに重ねるか</span>
       <div class="seg" role="radiogroup" aria-label="一定時間">
+        <label><input type="radio" name="preset" value="auto" checked><span>おまかせ（約10枚）</span></label>
         <label><input type="radio" name="preset" value="0.05"><span>0.05 秒ごと</span></label>
-        <label><input type="radio" name="preset" value="0.1" checked><span>0.1 秒ごと</span></label>
+        <label><input type="radio" name="preset" value="0.1"><span>0.1 秒ごと</span></label>
         <label><input type="radio" name="preset" value="0.2"><span>0.2 秒ごと</span></label>
       </div>
     </div>
@@ -278,7 +284,8 @@
     </div>
     <p class="note">Δ<span class="q">t</span> = 0.1 s は，1秒間に 60 回打つ記録タイマーの 6 打点ぶん（50 回なら 5 打点ぶん）にあたります。教科書の「0.1 秒ごとに切ったテープ」と同じ間隔です。</p>
 
-    <div class="sub-title">使う範囲（①の動画の下の「✓ ここから」「✓ ここまで」で決めます。数値でも直せます）</div>
+    <p class="note">「おまかせ」は，使う範囲から約10枚になる間隔を選びます（0.1 秒など，きりのよい間隔を優先します）。</p>
+    <div class="sub-title">使う範囲（自動で選びます。直すときは①の動画の下の「✓ ここから」「✓ ここまで」で。数値でも直せます）</div>
     <div class="grid-2">
       <div class="field">
         <span>開始 [s]</span>
@@ -311,7 +318,7 @@
         <label><input type="radio" name="omode" value="all"><span>動いたもの全部を重ねる</span></label>
       </div>
     </div>
-    <p class="note" id="pickLead" style="margin-top:8px">下の画面で，追う物体（対象）を指でタップします（大きさは自動で決まります）。うまく囲めないときは，四角くドラッグして囲みます。対象が写っていないときは ◀ ▶ で選ぶコマを変えます。</p>
+    <p class="note" id="pickLead" style="margin-top:8px">追う物体（対象）は自動で決めて重ねます。違う物を追っているときは，下の画面で正しい物体をタップします（うまく囲めないときは四角くドラッグして囲みます）。すぐにその物で重ね直します。対象が写っていないときは ◀ ▶ で選ぶコマを変えます。</p>
     <div id="pickBox" class="hidden" style="margin:10px 0 14px">
       <canvas id="pickCv" class="trk-pick" aria-label="対象を選ぶ画面"></canvas>
       <div class="stepper">
@@ -319,7 +326,7 @@
         <button class="btn small" id="pNext" type="button" aria-label="選ぶコマを1枚進める">▶</button>
         <span class="info" id="pInfo"></span>
       </div>
-      <p class="status" id="pickMsg" style="margin-top:10px">対象をタップしてください</p>
+      <p class="status" id="pickMsg" style="margin-top:10px">動画を読み込むと，対象を自動で決めます</p>
       <div class="btn-row hidden" id="lostRow" style="margin-top:10px">
         <button class="btn" id="skipBtn" type="button">このコマはとばす</button>
         <button class="btn" id="quitBtn" type="button">ここで追うのをやめる</button>
@@ -1163,6 +1170,13 @@
         draw();
       },
       clear() { set[0] = set[1] = false; draw(); },
+      setFlags(imgs) {   // 旗の小さな画像（自動で選んだときに，調べたコマから描く）
+        imgs.forEach((im, j) => {
+          if (!im || !im.width) return;
+          const c = flag[j].querySelector("canvas"), g = c.getContext("2d"), s = Math.max(c.width / im.width, c.height / im.height), cw = c.width / s, chh = c.height / s;
+          try { g.drawImage(im, (im.width - cw) / 2, (im.height - chh) / 2, cw, chh, 0, 0, c.width, c.height); } catch (e) { /* 描けないときは空のまま */ }
+        });
+      },
       refresh() { draw(); },
       stop: stopLoop,
       go,
@@ -1170,6 +1184,222 @@
     };
   }
   /* ==== コマ送りタイムライン ここまで ==== */
+  /* ==== 自動で範囲と対象を決める（AUTO） ==== */
+  /* 小さくしたコマを並べて，背景（中央値）と違う部分のかたまりをコマからコマへつなぎ，
+     「長く写っていて，なめらかに動き，画面の端にくっついていない」かたまりを対象とする。
+     使う範囲は，その対象が動き始めてから止まる（または画面の端にかかる）まで。 */
+  const AUTO = (() => {
+    const SW = 240;                       // 調べるときの幅 [px]
+    function sizeFor(vw, vh) { const k = SW / Math.max(1, vw); return { w: SW, h: Math.max(2, Math.round(vh * k)) }; }
+    function samplesFor(nF, maxN) { maxN = maxN || 100; const st = Math.max(1, Math.ceil((nF - 1) / (maxN - 1))); const ks = []; for (let k = 0; k < nF; k += st) ks.push(k); if (ks[ks.length - 1] !== nF - 1) ks.push(nF - 1); return ks; }
+    function median(list, n) {
+      const out = new Uint8ClampedArray(n * 3), m = list.length, a = new Uint8Array(m);
+      for (let p = 0; p < n; p++) for (let c = 0; c < 3; c++) {
+        for (let k = 0; k < m; k++) { const v = list[k][p * 4 + c]; let j = k; while (j > 0 && a[j - 1] > v) { a[j] = a[j - 1]; j--; } a[j] = v; }
+        out[p * 3 + c] = a[m >> 1];
+      }
+      return out;
+    }
+    function blobs(d, bg, w, h) {
+      const n = w * h, df = new Uint8Array(n);
+      let sf = 0, sb = 0;
+      for (let p = 0; p < n; p++) { sf += d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]; sb += bg[p * 3] + bg[p * 3 + 1] + bg[p * 3 + 2]; }
+      const g = sb > 0 && sf > 0 ? sb / sf : 1;     // 明るさのゆれをならす
+      const hist = new Uint32Array(256);
+      for (let p = 0; p < n; p++) {
+        const v = Math.max(Math.abs(d[p * 4] * g - bg[p * 3]), Math.abs(d[p * 4 + 1] * g - bg[p * 3 + 1]), Math.abs(d[p * 4 + 2] * g - bg[p * 3 + 2]));
+        df[p] = v > 255 ? 255 : v; hist[df[p]]++;
+      }
+      let acc = 0, q50 = 0; for (; q50 < 256; q50++) { acc += hist[q50]; if (acc >= n / 2) break; }
+      const T = Math.max(24, q50 * 3 + 10);
+      const on = new Uint8Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let c = 0;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && df[yy * w + xx] > T) c++; } }
+        if (c >= 5) on[y * w + x] = 1;
+      }
+      const lab = new Int32Array(n), out = [], st = new Int32Array(n), minA = Math.max(5, Math.round(n * 0.00015)), maxA = n * 0.25;
+      let id = 0;
+      for (let s = 0; s < n; s++) {
+        if (!on[s] || lab[s]) continue;
+        id++; let sp = 0; st[sp++] = s; lab[s] = id;
+        let a = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+        while (sp) {
+          const p = st[--sp], x = p % w, y = (p / w) | 0;
+          a++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (x > 0 && on[p - 1] && !lab[p - 1]) { lab[p - 1] = id; st[sp++] = p - 1; }
+          if (x < w - 1 && on[p + 1] && !lab[p + 1]) { lab[p + 1] = id; st[sp++] = p + 1; }
+          if (y > 0 && on[p - w] && !lab[p - w]) { lab[p - w] = id; st[sp++] = p - w; }
+          if (y < h - 1 && on[p + w] && !lab[p + w]) { lab[p + w] = id; st[sp++] = p + w; }
+        }
+        if (a < minA || a > maxA) continue;
+        out.push({ a, cx: sx / a, cy: sy / a, x0, y0, x1, y1, edge: x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2 });
+      }
+      return out;
+    }
+    /* かたまりをコマからコマへつなぐ */
+    function link(per, ks) {
+      const tracks = [], open = [];
+      for (let i = 0; i < per.length; i++) {
+        const cs = per[i].slice().sort((p, q) => q.a - p.a), used = new Set();
+        for (const tr of open) {
+          const L = tr.pts[tr.pts.length - 1], gap = i - tr.li;
+          const P = tr.pts.length >= 2 ? tr.pts[tr.pts.length - 2] : null;
+          const vx = P ? (L.cx - P.cx) / (L.i - P.i) : 0, vy = P ? (L.cy - P.cy) / (L.i - P.i) : 0;
+          const px = L.cx + vx * gap, py = L.cy + vy * gap, sz = Math.sqrt(L.a);
+          const gate = Math.max(6, 2.5 * sz, 1.6 * Math.hypot(vx, vy) * gap);
+          let best = -1, bd = Infinity;
+          cs.forEach((c, j) => {
+            if (used.has(j)) return;
+            const r = c.a / L.a; if (r < 0.3 || r > 3.3) return;
+            const dd = Math.hypot(c.cx - px, c.cy - py); if (dd < gate && dd < bd) { bd = dd; best = j; }
+          });
+          if (best >= 0) { used.add(best); tr.pts.push(Object.assign({ i, k: ks[i] }, cs[best])); tr.li = i; }
+        }
+        for (let j = 0; j < open.length; j++) if (i - open[j].li > 3) { tracks.push(open[j]); open.splice(j, 1); j--; }
+        cs.forEach((c, j) => { if (!used.has(j)) open.push({ pts: [Object.assign({ i, k: ks[i] }, c)], li: i }); });
+      }
+      return tracks.concat(open);
+    }
+    function scoreOf(tr) {
+      const p = tr.pts, n = p.length;
+      if (n < 4) return 0;
+      const szs = p.map((q) => Math.max(q.x1 - q.x0 + 1, q.y1 - q.y0 + 1)).sort((a, b) => a - b), size = szs[n >> 1];
+      let D = 0; for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b += Math.max(1, (n / 30) | 0)) D = Math.max(D, Math.hypot(p[a].cx - p[b].cx, p[a].cy - p[b].cy));
+      if (D < 1.0 * size) return 0;
+      const edge = p.filter((q) => q.edge).length / n;
+      const as = p.map((q) => q.a), am = as.reduce((s, v) => s + v, 0) / n, cv = Math.sqrt(as.reduce((s, v) => s + (v - am) * (v - am), 0) / n) / am;
+      // がたつき：加速度の変わり方（3階差分）。一定の加速度（落下・斜面）は 0 になる
+      const vel = [], acc = [];
+      for (let a = 1; a < n; a++) { const dt = p[a].i - p[a - 1].i; vel.push({ x: (p[a].cx - p[a - 1].cx) / dt, y: (p[a].cy - p[a - 1].cy) / dt, t: (p[a].i + p[a - 1].i) / 2 }); }
+      for (let a = 1; a < vel.length; a++) { const dt = vel[a].t - vel[a - 1].t; acc.push({ x: (vel[a].x - vel[a - 1].x) / dt, y: (vel[a].y - vel[a - 1].y) / dt }); }
+      let jit = 0;
+      for (let a = 1; a < acc.length; a++) jit += Math.hypot(acc[a].x - acc[a - 1].x, acc[a].y - acc[a - 1].y) / size;
+      jit = acc.length > 1 ? jit / (acc.length - 1) : 0;
+      tr.size = size; tr.D = D; tr.edgeFrac = edge;
+      return n * Math.min(D / size, 4) / 4 * (1 - edge) * (1 - edge) / (1 + cv) / (1 + 2 * jit);
+    }
+    /* 使う範囲：動き始め〜止まる（画面の端にかかるコマは外す） */
+    function rangeOf(tr) {
+      const p = tr.pts, n = p.length, thr = Math.max(0.7, 0.06 * tr.size);
+      // 画面の端にかからないコマが続くいちばん長い所（手や腕とつながったコマ・はみ出したコマを外す）
+      // 区切りが2つ以上あるときは，いちばん大きく動いた所（止まっていただけの所は選ばない）
+      let bs = 0, be = -1, a0 = -1, bv = -1;
+      for (let a = 0; a <= n; a++) {
+        if (a < n && !p[a].edge) { if (a0 < 0) a0 = a; continue; }
+        if (a0 >= 0) {
+          let ext = 0; for (let b = a0; b < a; b++) ext = Math.max(ext, Math.hypot(p[b].cx - p[a0].cx, p[b].cy - p[a0].cy));
+          const v = Math.min(ext, 2 * tr.size) * 1000 + (a - a0);
+          if (v > bv) { bv = v; bs = a0; be = a - 1; }
+        }
+        a0 = -1;
+      }
+      if (be < bs) return { s: 0, e: -1 };
+      let s = bs, e = be;
+      for (let a = bs + 1; a <= be; a++) if (Math.hypot(p[a].cx - p[bs].cx, p[a].cy - p[bs].cy) > thr) { s = a - 1; break; }
+      for (let a = be - 1; a >= bs; a--) if (Math.hypot(p[a].cx - p[be].cx, p[a].cy - p[be].cy) > thr) { e = a + 1; break; }
+      return { s, e };
+    }
+    function pass(frames, ks, w, h, idx) {
+      const n = w * h, nb = Math.min(15, idx.length), lb = [];
+      for (let j = 0; j < nb; j++) lb.push(frames[idx[Math.min(idx.length - 1, Math.round((j + 0.5) * idx.length / nb - 0.5))]]);
+      const bg = median(lb, n);
+      const tracks = link(frames.map((d) => blobs(d, bg, w, h)), ks);
+      let best = null, bs = 0;
+      for (const tr of tracks) { const s = scoreOf(tr); tr.score = s; if (s > bs) { bs = s; best = tr; } }
+      if (!best || bs < 1.5) return null;
+      const r = rangeOf(best);
+      if (r.e - r.s < 2) return null;
+      const cp = (q) => ({ k: q.k, i: q.i, cx: q.cx, cy: q.cy, x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, edge: q.edge });
+      const pts = best.pts.slice(r.s, r.e + 1).map(cp);
+      return { found: true, w, h, k0: pts[0].k, k1: pts[pts.length - 1].k, i0: best.pts[r.s].i, i1: best.pts[r.e].i, pts, all: best.pts.map(cp), size: best.size, score: bs };
+    }
+    function analyze(frames, ks, w, h) {
+      const all = frames.map((_, i) => i);
+      const r1 = pass(frames, ks, w, h, all);
+      if (!r1) return { found: false, w, h };
+      // 2回目：動いている間のコマだけで背景を作り直す（長く止まっていた物が背景に入るのを防ぐ）
+      const mid = all.filter((i) => i >= r1.i0 && i <= r1.i1);
+      if (mid.length < 5) return r1;
+      const r2 = pass(frames, ks, w, h, mid);
+      if (!r2) return r1;
+      const ov = Math.min(r1.k1, r2.k1) - Math.max(r1.k0, r2.k0);   // 同じ物をとらえているときだけ使う
+      return ov > 0.5 * (r1.k1 - r1.k0) ? r2 : r1;
+    }
+    /* その時刻（コマ番号 k）の対象の位置。フル画面の座標（W×H）で返す */
+    function posAt(res, k, W, H) {
+      if (!res || !res.found) return null;
+      const p = res.all, fx = W / res.w, fy = H / res.h;
+      if (k < p[0].k - 2 || k > p[p.length - 1].k + 2) return null;
+      let j = 0; while (j < p.length - 1 && p[j + 1].k <= k) j++;
+      const a = p[j], b = p[Math.min(p.length - 1, j + 1)], u = b.k > a.k ? Math.max(0, Math.min(1, (k - a.k) / (b.k - a.k))) : 0;
+      if (b.i - a.i > 3 && u > 0 && u < 1) return null;      // 調べたコマで3枚より長く見えなかった所は使わない
+      const L = (x, y) => x + (y - x) * u;
+      const hw = L((a.x1 - a.x0 + 1) / 2, (b.x1 - b.x0 + 1) / 2) * fx, hh = L((a.y1 - a.y0 + 1) / 2, (b.y1 - b.y0 + 1) / 2) * fy;
+      return { cx: (L(a.cx, b.cx) + 0.5) * fx, cy: (L(a.cy, b.cy) + 0.5) * fy, hw, hh, edge: a.edge || b.edge };
+    }
+    /* 範囲のコマ数から「10枚前後」になる間隔（コマ数）を選ぶ。きりのよい Δt（0.05・0.1・0.2 s など）を少しだけ優先 */
+    function stepFor(span, cap, fps) {
+      if (!(span > 0)) return 1;
+      const nice = (dt) => { const e = Math.pow(10, Math.floor(Math.log10(dt))), m = dt / e; return [1, 2, 2.5, 5].some((v) => Math.abs(m - v) < 1e-3); };
+      let best = 1, bs = Infinity;
+      for (let n = 1; n <= span; n++) {
+        const c = Math.floor(span / n) + 1;
+        if (c < 7) break;
+        let s = Math.abs(c - 10);
+        if (cap > 0 && nice(n / cap) && c >= 8 && c <= 13) s -= 2.1;
+        if (s < bs) { bs = s; best = n; }
+      }
+      return best;
+    }
+    /* となりのコマとの差が大きいコマが続く所（いちばん差の合計が大きい所）のコマ番号の範囲 */
+    function busiest(frames, ks, w, h) {
+      const n = w * h, thr = Math.max(20, n * 0.002), e = [0];
+      for (let i = 1; i < frames.length; i++) {
+        const A = frames[i - 1], B = frames[i]; let c = 0;
+        for (let p = 0; p < n * 4; p += 4) if (Math.max(Math.abs(A[p] - B[p]), Math.abs(A[p + 1] - B[p + 1]), Math.abs(A[p + 2] - B[p + 2])) > 30) c++;
+        e.push(c);
+      }
+      let best = null, bs = 0, a = -1, sum = 0;
+      for (let i = 0; i <= e.length; i++) {
+        if (i < e.length && e[i] > thr) { if (a < 0) { a = i; sum = 0; } sum += e[i]; continue; }
+        if (a >= 0 && sum > bs) { bs = sum; best = [ks[Math.max(0, a - 1)], ks[Math.min(ks.length - 1, i)]]; }
+        a = -1;
+      }
+      return best;
+    }
+    /* 動画を調べる。grab(k) は k コマ目を w×h に縮めた ImageData を返す関数 */
+    async function scan(grab, nF, vw, vh, opt) {
+      opt = opt || {};
+      const { w, h } = sizeFor(vw, vh), max = opt.max || 100;
+      const take = async (ks, p0, p1) => {
+        const fr = [];
+        for (let i = 0; i < ks.length; i++) {
+          if (opt.stop && opt.stop()) throw new Error("中止しました");
+          fr.push((await grab(ks[i], w, h)).data);
+          if (opt.prog) opt.prog(p0 + (p1 - p0) * (i + 1) / ks.length, 1);
+        }
+        return fr;
+      };
+      const ks = samplesFor(nF, max), st = ks.length > 1 ? ks[1] - ks[0] : 1;
+      const frames = await take(ks, 0, st > 1 ? 0.6 : 1);
+      let r = analyze(frames, ks, w, h); r.ks = ks; r.frames = frames;
+      let win = r.found ? [r.k0, r.k1] : null;
+      if (!r.found && st > 1) win = busiest(frames, ks, w, h);   // あらく調べて見つからないとき：コマの変化がいちばん続いた所
+      if (win && st > 1) {
+        // 長い動画：動いている所のまわりだけ，こまかく調べ直す
+        const a = Math.max(0, win[0] - st), b = Math.min(nF - 1, win[1] + st);
+        const ks2 = samplesFor(b - a + 1, max).map((k) => k + a);
+        const fr2 = await take(ks2, 0.6, 1);
+        const r2 = analyze(fr2, ks2, w, h);
+        if (r2.found && (!r.found || Math.min(r.k1, r2.k1) - Math.max(r.k0, r2.k0) > 0.5 * (r.k1 - r.k0))) { r = r2; r.ks = ks2; r.frames = fr2; }
+      }
+      if (opt.prog) opt.prog(1, 1);
+      return r;
+    }
+    return { sizeFor, samplesFor, analyze, posAt, stepFor, scan };
+  })();
+  /* ==== AUTO ここまで ==== */
   /* ==== 共通JS ここまで ==== */
 
   /* ---------- 表示の補助 ---------- */
@@ -1258,10 +1488,12 @@
 
   /* ---------- 読み込み ---------- */
   async function loadFile(...args) {
-    if (!args[0] || busy) return;
+    if (!args[0]) return;
+    if (busy) { cancelWork(); for (let i = 0; i < 100 && busy; i++) await sleep(50); if (busy) return; }   // 調べている・追っている途中なら，止めてから新しい動画を読み込む
+    autoStop = false;
     loadGen++;                     // 重ねて選んだ動画の読み込みが全部終わるまでは押せないままにする
     loading = true; $("runBtn").disabled = true; $("runBtn").classList.remove("tl-ready");
-    try { await loadFile0(...args); } finally { if (--loadGen === 0) { loading = false; update(); if (duration) schedulePick(); } }
+    try { await loadFile0(...args); } finally { if (--loadGen === 0) { loading = false; update(); if (duration) { if (autoPending) autoSetup(); else schedulePick(); } } }
   }
   async function loadFile0(file, hintFps) {
     if (!file || busy) return;
@@ -1273,6 +1505,7 @@
     $("srcBox").classList.remove("hidden");
     clearResult();
     pick = null; target = null; bgCache = null; pk = 0; $("pickBox").classList.add("hidden");
+    auto = null; autoPending = false; autoGen++; clearTimeout(autoTimer); $("autoScanBar").style.width = "0%"; setStatus("autoScanMsg", "動画を調べています", "live");
     setStatus("status", "動画を調べています", "live");
     video.src = srcUrl;
     try {
@@ -1317,8 +1550,8 @@
     for (const id of ["fpsIn", "capIn", "nIn", "t0In", "t1In"]) $(id).disabled = false;
     tl.load(duration);
     applyPreset();
-    schedulePick();
-    setStatus("status", "準備ができました。「重ね写しをつくる」を押してください");
+    autoPending = true;
+    setStatus("status", "動いている所を探しています", "live");
   }
 
 
@@ -1373,7 +1606,8 @@
   }
   function recToggle() {
     if (recorder && recorder.state === "recording") { recorder.stop(); return; }
-    if (!camStream || busy) return;
+    if (!camStream) return;
+    if (busy) cancelWork();
     const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
     const type = types.find((t) => MediaRecorder.isTypeSupported(t)) || "";
     const st = camStream.getVideoTracks()[0].getSettings();
@@ -1412,10 +1646,13 @@
     const all = t1 > t0 && k1 > k0 ? Math.floor((k1 - k0) / n) + 1 : 0;
     return { fps, cap, n, k0, t0, t1, stepV, dt, all, count: Math.min(all, maxN), maxN, th: Math.max(1, parseFloat($("thIn").value) || 40) };
   }
+  let nAuto = true;                // 「おまかせ（約10枚）」のとき true
   function applyPreset() {
     const p = document.querySelector('input[name="preset"]:checked');
-    const cap = parseFloat($("capIn").value);
-    if (p && cap > 0) $("nIn").value = Math.max(1, Math.round(parseFloat(p.value) * cap));
+    const cap = parseFloat($("capIn").value), fps = parseFloat($("fpsIn").value);
+    nAuto = !!p && p.value === "auto";
+    if (nAuto) { if (tl && duration > 0 && cap > 0) { const r = tl.range(); $("nIn").value = AUTO.stepFor(r.k1 - r.k0, cap, fps); } }
+    else if (p && cap > 0) $("nIn").value = Math.max(1, Math.round(parseFloat(p.value) * cap));
     update();
   }
   function update() {
@@ -1429,7 +1666,10 @@
     $("sTape").textContent = ok ? (fmt(s.dt * 60, 1).replace(/\.0$/, "") + " 打点（60 Hz）／" + fmt(s.dt * 50, 1).replace(/\.0$/, "") + " 打点（50 Hz）") : "—";
     $("nSub").innerHTML = ok ? "Δ<span class='q'>t</span> = " + s.n + " ÷ " + fpsText(s.cap) + " = " + fmt(s.dt, 4) + " s" : "";
     let found = false;
-    document.querySelectorAll('input[name="preset"]').forEach((r) => { const m = ok && !found && Math.max(1, Math.round(parseFloat(r.value) * s.cap)) === s.n; r.checked = m; if (m) found = true; });
+    document.querySelectorAll('input[name="preset"]').forEach((r) => {
+      if (r.value === "auto") { r.checked = nAuto; if (nAuto) found = true; return; }
+      const m = ok && !found && !nAuto && Math.max(1, Math.round(parseFloat(r.value) * s.cap)) === s.n; r.checked = m; if (m) found = true;
+    });
     $("runBtn").disabled = loading || busy || !ok || s.count < 2;
     const both = tl && tl.range().both;
     $("runBtn").textContent = both ? "この範囲で重ね写しをつくる" : "重ね写しをつくる";
@@ -1600,9 +1840,10 @@
         }
         target = { t: pick.t, box };
         drawPick();
-        setStatus("pickMsg", "対象を決めました（青い四角）。違うときは，もう一度タップするか囲み直します", "done");
+        setStatus("pickMsg", "対象を決めました（青い四角）。この対象で重ね直します", "done");
       } catch (e) { setStatus("pickMsg", e.message || "うまく選べませんでした", "err"); }
       finally { busy = false; stopReq = false; update(); }
+      if (target && pick && Math.abs(target.t - pick.t) < 1e-6) buildStrobe();
     })();
   }
   function waitRepick(img, pr, i) {
@@ -1616,6 +1857,76 @@
     });
   }
 
+  /* ---------- 自動で範囲・間隔・対象を決めて重ねる ---------- */
+  let auto = null, autoPending = false, autoTimer = null, autoGen = 0, autoStop = false;
+  function hintNear(h, track, st, W) { const L = track.slice().reverse().find(Boolean); return !!L && Math.hypot(h.cx - L.x, h.cy - L.y) < Math.max(6 * Math.max(st.hw, st.hh) * st.f, 0.25 * W); }
+  function cancelWork() { autoStop = true; autoGen++; clearTimeout(autoTimer); stopReq = true; if (lostWait) { const w = lostWait; lostWait = null; w({ quit: true }); } }
+  const scv = document.createElement("canvas"), sctx = scv.getContext("2d", { willReadFrequently: true });
+  function toCanvas(data, w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0); return c; }
+  async function autoSetup() {
+    autoPending = false;
+    if (!duration || busy || loading) return;
+    const my = loadSeq, fps = settings().fps, nFr = Math.max(1, Math.floor(duration * fps + 1e-6));
+    busy = true; stopReq = false; update(); tl.stop(); video.pause();
+    $("autoScanBtn").disabled = true;
+    setStatus("autoScanMsg", "動いている所を探しています", "live");
+    let r = null;
+    try {
+      r = await AUTO.scan(async (k, w, h) => {
+        scv.width = w; scv.height = h;
+        await seekTo(Math.min((k + 0.5) / fps, duration - 0.5 / fps));
+        sctx.drawImage(video, 0, 0, w, h); return sctx.getImageData(0, 0, w, h);
+      }, nFr, video.videoWidth, video.videoHeight, { stop: () => my !== loadSeq || autoStop, prog: (i, n) => { $("autoScanBar").style.width = (i / n * 100).toFixed(1) + "%"; } });
+    } catch (e) { r = null; }
+    finally { busy = false; $("autoScanBtn").disabled = false; }
+    if (my !== loadSeq) return;
+    auto = r && r.found ? r : null;
+    if (auto) {
+      tl.setRange(auto.k0 / fps, auto.k1 / fps);
+      const i0 = r.ks.indexOf(auto.k0), i1 = r.ks.indexOf(auto.k1);
+      tl.setFlags([i0 >= 0 ? toCanvas(r.frames[i0], r.w, r.h) : null, i1 >= 0 ? toCanvas(r.frames[i1], r.w, r.h) : null]);
+      const rr = tl.range(); $("t0In").value = fmt(rr.t0, 3); $("t1In").value = fmt(rr.t1, 3);
+      setStatus("autoScanMsg", "動いている所を自動で選びました（" + fmt(rr.t0, 2) + " s 〜 " + fmt(rr.t1, 2) + " s）。ずれているときは旗を直してください", "done");
+    } else {
+      setStatus("autoScanMsg", "動いている物を見つけられませんでした。旗で範囲を決め，③で対象をタップしてください", "err");
+      setStatus("status", "準備ができました。対象をタップして「重ね写しをつくる」を押してください");
+    }
+    if (r) r.frames = null;
+    applyPreset();
+    pk = 0; target = null;
+    await autoBuild();
+  }
+  /* 自動で見つけた物体を対象にして，重ね写しをつくる */
+  async function autoBuild() {
+    clearTimeout(autoTimer);
+    if (!auto || !duration) { schedulePick(); return; }
+    clearTimeout(pickTimer);
+    const my = ++autoGen;
+    while (pickBusy || busy) { await sleep(60); if (my !== autoGen) return; }
+    await refreshPick();
+    if (my !== autoGen || !pick || busy) return;
+    if (omode() === "target" && !(target && !target.auto && Math.abs(target.t - pick.t) < 1e-6)) {   // 自分で選んだ対象はそのまま
+      const s = settings(), W = pick.W, H = pick.H;
+      const p = AUTO.posAt(auto, s.k0 + pk * s.n, W, H);
+      if (!p) { target = null; drawPick(); setStatus("pickMsg", "このコマでは対象を自動で決められませんでした。対象をタップしてください", "err"); setStatus("status", "対象をタップして「重ね写しをつくる」を押してください"); return; }
+      busy = true; update();
+      try {
+        const bg = await ensureBg(s, W, H);
+        let box = { cx: p.cx, cy: p.cy, hw: Math.max(4, p.hw), hh: Math.max(4, p.hh) };
+        const e = TRK.estimateBox(pick.img.data, bg.data.data, W, H, p.cx, p.cy, s.th);   // タップしたときと同じ決め方で大きさを合わせる
+        if (e.auto && Math.hypot(e.cx - p.cx, e.cy - p.cy) < Math.max(p.hw, p.hh) && e.hw * e.hh > 0.4 * box.hw * box.hh && e.hw * e.hh < 2.5 * box.hw * box.hh) box = e;
+        target = { t: pick.t, box, auto: true };
+        drawPick();
+        setStatus("pickMsg", "対象を自動で決めました（青い四角）", "done");
+      } catch (er) { target = null; setStatus("pickMsg", "対象を自動で決められませんでした。対象をタップしてください", "err"); }
+      finally { busy = false; stopReq = false; update(); }
+      if (!target || my !== autoGen) return;
+    }
+    await buildStrobe();
+  }
+  /* 範囲や間隔を直したら，少し待ってからつくり直す */
+  function scheduleAuto() { if (!auto) { schedulePick(); return; } clearTimeout(autoTimer); autoTimer = setTimeout(autoBuild, 700); }
+
   async function buildStrobe() {
     if (loading) return;
     const s = settings();
@@ -1624,6 +1935,7 @@
     if (tgt && (!target || !pick || Math.abs(target.t - frameTime(s, pk)) > 1e-6)) { setStatus("status", "先に，上の画面で対象をタップしてください（「動いたもの全部を重ねる」なら不要です）", "err"); schedulePick(); return; }
     busy = true; stopReq = false; update();
     $("stopBtn").disabled = false;
+    const keepRuler = ruler && res && res.W === dims().W && res.H === dims().H ? ruler : null;   // つくり直しても物差しはそのまま
     clearResult();
     if (tgt) setStatus("pickMsg", "対象を追っています", "live");   // 前の回の「やめました」を残さない
     video.pause(); tl.stop();
@@ -1635,7 +1947,7 @@
       const bg = bgo.data;
       // 2. 物体を切り出す（対象を追う）
       const patches = [], tpat = [], track = [], tbox = [];
-      let st = null, quit = false;
+      let st = null, quit = false, helped = 0;
       for (let i = 0; i < s.count; i++) {
         if (stopReq) throw new Error("中止しました");
         const img = await grab(frameTime(s, i), W, H);
@@ -1645,8 +1957,11 @@
           if (i === pk) { st = TRK.create(img.data, W, H, target.box, i); pos = { x: target.box.cx, y: target.box.cy }; }
           else {
             const r = TRK.next(st, img.data, i);
+            const hint = r.lost && auto ? AUTO.posAt(auto, s.k0 + i * s.n, W, H) : null;
             if (!r.lost) pos = { x: r.x, y: r.y };
-            else {
+            else if (hint && !hint.edge && (target.auto || hintNear(hint, track, st, W))) {
+              const q = TRK.reinit(st, img.data, i, hint.cx, hint.cy); pos = { x: q.x, y: q.y }; helped++;
+            } else {
               const a = await waitRepick(img, { cx: r.x, cy: r.y, hw: st.hw * st.f, hh: st.hh * st.f }, i);
               $("lostRow").classList.add("hidden");
               if (stopReq) throw new Error("中止しました");
@@ -1667,8 +1982,8 @@
       $("viewBox").classList.remove("hidden");
       showStep(s.count - 1);
       if (pick) drawPick();
-      if (tgt) setStatus("pickMsg", quit ? "ここで追うのをやめました（残りのコマは使いません）" : "追い終わりました（" + track.filter(Boolean).length + " / " + s.count + " 枚で対象の位置が決まりました）", "done");
-      marks = []; ruler = { a: { x: W * 0.3, y: H * 0.9 }, b: { x: W * 0.7, y: H * 0.9 } };
+      if (tgt) setStatus("pickMsg", quit ? "ここで追うのをやめました（残りのコマは使いません）" : "追い終わりました（" + track.filter(Boolean).length + " / " + s.count + " 枚で対象の位置が決まりました" + (helped ? "。見失った " + helped + " 枚は自動で探し直しました" : "") + "）", "done");
+      marks = []; ruler = keepRuler || { a: { x: W * 0.3, y: H * 0.9 }, b: { x: W * 0.7, y: H * 0.9 } };
       autoMarks();
       $("mBox").classList.remove("hidden"); $("mEmpty").classList.add("hidden");
       const cut = s.all > s.count ? "　枚数が多いので，はじめの " + s.count + " 枚にしました（範囲をしぼるか，上限を変えます）" : "";
@@ -2152,6 +2467,7 @@
   function init() {
     ["fpsIn", "capIn", "t0In", "t1In", "thIn", "maxIn"].forEach((id) => $(id).addEventListener("input", update));
     $("capIn").addEventListener("change", applyPreset);
+    $("fpsIn").addEventListener("change", () => { if (nAuto) applyPreset(); });
     $("nIn").addEventListener("input", update);
     document.querySelectorAll('input[name="preset"]').forEach((r) => r.addEventListener("change", applyPreset));
     tl = makeTimeline($("tl"), {
@@ -2160,12 +2476,14 @@
       fps: () => parseFloat($("fpsIn").value) || 30,
       busy: () => busy,
       info: rangeInfo,
-      onChange: (r) => { $("t0In").value = fmt(r.t0, 3); $("t1In").value = fmt(r.t1, 3); update(); schedulePick(); },
+      onChange: (r) => { $("t0In").value = fmt(r.t0, 3); $("t1In").value = fmt(r.t1, 3); if (nAuto) applyPreset(); else update(); scheduleAuto(); },
     });
     tl.load(0);
-    ["t0In", "t1In"].forEach((id) => $(id).addEventListener("change", () => { tl.setRange(parseFloat($("t0In").value), parseFloat($("t1In").value)); const r = tl.range(); $("t0In").value = fmt(r.t0, 3); $("t1In").value = fmt(r.t1, 3); update(); schedulePick(); }));
-    ["fpsIn", "capIn", "nIn", "maxIn"].forEach((id) => $(id).addEventListener("change", schedulePick));
-    document.querySelectorAll('input[name="preset"]').forEach((r) => r.addEventListener("change", schedulePick));
+    ["t0In", "t1In"].forEach((id) => $(id).addEventListener("change", () => { tl.setRange(parseFloat($("t0In").value), parseFloat($("t1In").value)); const r = tl.range(); $("t0In").value = fmt(r.t0, 3); $("t1In").value = fmt(r.t1, 3); if (nAuto) applyPreset(); else update(); scheduleAuto(); }));
+    $("nIn").addEventListener("input", () => { nAuto = false; update(); });   // 自分で数を入れたら，おまかせをやめる
+    ["fpsIn", "capIn", "nIn", "maxIn"].forEach((id) => $(id).addEventListener("change", scheduleAuto));
+    document.querySelectorAll('input[name="preset"]').forEach((r) => r.addEventListener("change", scheduleAuto));
+    $("autoScanBtn").addEventListener("click", () => { if (!busy && duration) autoSetup(); });
     TRK.attachPicker(pickCv, {
       allowBox: true,
       enabled: () => !!pick && (!busy || !!lostWait),
