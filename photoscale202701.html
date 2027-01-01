@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<!-- photoscale202701：写真に写ったものさしで縮尺を決め，写真の上の長さ・角度・縞の間隔をタップで測る。グラフと保存の部品は bouncetimer202701（tapmotion202612）と同じ -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>写真で測る</title>
+<style>
+  /* ---------- 共通デザイン（202611 版の計測ツール） ---------- */
+  :root {
+    --bg: #faf9f5;
+    --surface: #ffffff;
+    --surface-2: #f4f3ee;
+    --ink: #141413;
+    --ink-2: #3d3d3a;
+    --muted: #73726c;
+    --line: #e8e6dc;
+    --line-strong: #d6d3c7;
+    --accent: #d97757;
+    --accent-ink: #a8502f;
+    --accent-soft: #f7ebe4;
+    --ok: #3f7d4e;
+    --warn: #b4541f;
+    --radius: 14px;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", Georgia, serif;
+    --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-feature-settings: "palt";
+    line-height: 1.6;
+  }
+  .page { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+
+  .hero { margin-bottom: 22px; }
+  .eyebrow {
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    color: var(--accent-ink);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .hero h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    line-height: 1.3;
+    margin: 0 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .lede { margin: 0; color: var(--ink-2); max-width: 46em; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 1.02rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+  }
+  .card-title .step {
+    font-family: var(--serif);
+    font-size: 0.82rem;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 1px 10px;
+    font-weight: 600;
+  }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) {
+    .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn {
+    appearance: none;
+    font: inherit;
+    font-size: 0.98rem;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2b2b29; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.accent:hover:not(:disabled) { background: #c96a4b; }
+  .btn.ghost { background: transparent; }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.92rem;
+    color: var(--ink-2);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 5px 14px;
+  }
+  .status::before {
+    content: "";
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .status.live::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .status.done::before { background: var(--ok); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  .stat {
+    background: var(--surface-2);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+  .stat-value {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .stat-value small { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 4px; }
+
+  .result {
+    font-family: var(--serif);
+    font-size: clamp(1.4rem, 4vw, 2rem);
+    font-weight: 600;
+    color: var(--ink);
+    margin: 4px 0 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .result-sub { color: var(--muted); font-size: 0.92rem; }
+
+  .chart { width: 100%; height: 320px; display: block; touch-action: none; }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--surface); }
+  .chart-info { font-size: 0.88rem; color: var(--muted); margin-top: 8px; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+
+  .note { font-size: 0.88rem; color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+  .howto { margin: 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.94rem; line-height: 1.8; }
+
+  .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+  .field input[type="number"], .field input[type="text"] {
+    font: inherit;
+    padding: 9px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    width: 100%;
+  }
+  input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type="range"] { accent-color: var(--accent); }
+
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg label { display: inline-flex; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span {
+    padding: 7px 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer;
+  }
+  .seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
+  .seg input:disabled + span { opacity: 0.5; cursor: default; }
+
+  .table-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.data th { position: sticky; top: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 600; z-index: 1; }
+  table.data td:first-child, table.data th:first-child { text-align: center; }
+  table.data tbody tr:last-child td { border-bottom: none; }
+
+  .export .btn { font-size: 0.92rem; padding: 9px 14px; }
+  .export-msg { font-size: 0.88rem; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
+  .export-msg.ok { color: var(--ok); }
+  .export-msg.err { color: var(--warn); }
+
+  .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
+  .meter { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
+  .meter-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.08s linear; }
+  .err-msg { color: var(--warn); font-size: 0.92rem; margin: 10px 0 0; }
+  .check { display: inline-flex; gap: 8px; align-items: center; font-size: 0.92rem; color: var(--ink-2); }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  table.data tr.warn td { background: #fbeee6; }
+  .stat-value small { font-size: 0.5em; }
+  /* ---------- 写真で測る：このアプリだけの部品 ---------- */
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 10px; }
+  .tab {
+    appearance: none; font: inherit; font-size: 1.12rem; font-weight: 700;
+    padding: 14px 8px; border-radius: 12px; border: 1px solid var(--line-strong);
+    background: var(--surface-2); color: var(--muted); cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .scalebar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    background: var(--surface-2); border-radius: 12px; padding: 10px 12px;
+  }
+  .scalebar.active { background: #e7f0e9; outline: 2px solid var(--ok); }
+  .scalebar .lbl { font-weight: 700; color: var(--ok); }
+  .scalebar input[type="number"] {
+    font: inherit; width: 6em; padding: 8px 10px; border: 1px solid var(--line-strong);
+    border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 1.05rem;
+  }
+  .scale-info { font-size: 0.9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .photo-box { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #2a2a28; }
+  #photoCanvas { display: block; width: 100%; height: min(62vh, 720px); touch-action: none; cursor: crosshair; }
+  .photo-box.empty #photoCanvas { touch-action: pan-x pan-y; }   /* 写真がないうちは，ここでもページをスクロールできる */
+  #profCanvas { touch-action: pan-y; cursor: pointer; }                         /* 縞のグラフはタップだけ。上下のスクロールはできる */
+  .photo-box, .chart { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .btn, .tab, .seg span, table.data td.del button { touch-action: manipulation; }   /* ＋ などを続けて押してもページが拡大されないように */
+  .photo-empty {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #d6d3c7; font-size: 1rem; text-align: center; padding: 20px; pointer-events: none;
+  }
+  .zoom-row { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+  .zoom-row .btn { padding: 8px 14px; background: rgba(255,255,255,0.92); font-size: 1.05rem; }
+  .hint {
+    margin: 10px 0 0; font-size: 1rem; font-weight: 600; color: var(--accent-ink);
+    background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; min-height: 1.6em;
+  }
+  .sub-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+  .file-btn { position: relative; overflow: hidden; }
+  .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+  table.data td.del { text-align: center; }
+  table.data td.del button { appearance: none; border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; padding: 2px 10px; cursor: pointer; }
+  .howto-top { margin: 10px 0 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.96rem; line-height: 1.8; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="eyebrow">写真の上で測る · 長さ・角度・縞の間隔</div>
+      <h1>写真で測る</h1>
+      <p class="lede">写真に写ったものさしで縮尺を決め，写真の上の長さ，角度，縞（明るい線・暗い線）の間隔を，タップして測ります。</p>
+      <ol class="howto-top">
+        <li>「写真を撮る・選ぶ」で写真を入れる（ものさしも一緒に写す）。</li>
+        <li>ものさしの2つの目盛りをタップし，その間の長さ（cm）を入れる（角度だけなら要らない）。</li>
+        <li>「長さ」「角度」「縞」を選んで，写真の上をタップする。点は指でずらして直せる。2本指で拡大。</li>
+      </ol>
+    </header>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">1</span>写真を入れる</h2>
+      <div class="btn-row">
+        <label class="btn accent file-btn">写真を撮る・選ぶ<input id="fileInput" type="file" accept="image/*"></label>
+        <button class="btn ghost" id="demoButton" type="button">見本の写真で試す</button>
+        <span class="status" id="status">写真がまだありません</span>
+      </div>
+      <p class="note">写真はこの iPad の中だけで使い，どこにも送りません。ものさしは，測りたい物と同じ面（同じ距離）に置いて，真正面から撮ります。斜めから撮ると，長さも角度もずれます。</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">2</span>写真の上で測る</h2>
+
+      <div class="scalebar" id="scaleBar">
+        <span class="lbl">ものさし</span>
+        <span>2点の間は</span>
+        <input id="scaleCm" type="number" inputmode="decimal" step="0.1" min="0" value="10" aria-label="ものさしの2点の間の長さ（cm）">
+        <span>cm</span>
+        <button class="btn" id="scaleButton" type="button">ものさしを合わせる</button>
+        <button class="btn primary" id="scaleDone" type="button" hidden>できた</button>
+        <span class="scale-info" id="scaleInfo">まだ決めていません</span>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="len" aria-selected="true" type="button">長さ</button>
+        <button class="tab" role="tab" data-tab="ang" aria-selected="false" type="button">角度</button>
+        <button class="tab" role="tab" data-tab="fringe" aria-selected="false" type="button">縞</button>
+      </div>
+
+      <div class="sub-row" id="angOpts" hidden>
+        <div class="seg" id="angSeg">
+          <label><input type="radio" name="angKind" value="3" checked><span>頂点と2点（3回タップ）</span></label>
+          <label><input type="radio" name="angKind" value="4"><span>2本の線（4回タップ）</span></label>
+        </div>
+      </div>
+      <div class="sub-row" id="fringeOpts" hidden>
+        <div class="seg" id="polSeg">
+          <label><input type="radio" name="pol" value="bright" checked><span>明るい線を数える</span></label>
+          <label><input type="radio" name="pol" value="dark"><span>暗い線を数える</span></label>
+        </div>
+        <button class="btn" id="fringeClear" type="button">線を引き直す</button>
+      </div>
+
+      <div class="photo-box empty" id="photoBox" style="margin-top:10px">
+        <canvas id="photoCanvas"></canvas>
+        <div class="photo-empty" id="photoEmpty">ここに写真が出ます</div>
+        <div class="zoom-row">
+          <button class="btn" id="zoomIn" type="button" aria-label="拡大">＋</button>
+          <button class="btn" id="zoomOut" type="button" aria-label="縮小">−</button>
+          <button class="btn" id="zoomFit" type="button">全体</button>
+        </div>
+      </div>
+      <p class="hint" id="hint">写真を入れてください</p>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn" id="undoButton" type="button">1つ戻す</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">3</span><span id="resTitle">長さ</span></h2>
+
+      <div id="fringeGraph" hidden>
+        <div class="chart-box"><canvas class="chart" id="profCanvas" style="height:240px"></canvas></div>
+        <p class="chart-info" id="profInfo"></p>
+      </div>
+
+      <div class="grid-3" id="stats"></div>
+      <div class="table-wrap" style="margin-top:14px">
+        <table class="data">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <p class="note" id="resNote"></p>
+    </section>
+
+    <section class="card export" id="exportCard">
+      <h2 class="card-title"><span class="step">保存</span>データを保存する</h2>
+      <div class="btn-row">
+        <button class="btn" type="button" data-export="xlsx">Excel で保存</button>
+        <button class="btn" type="button" data-export="numbers">Numbers 用に保存</button>
+        <button class="btn" type="button" data-export="csv">CSV で保存</button>
+        <button class="btn" type="button" data-export="json">JSON で保存</button>
+        <button class="btn ghost" type="button" data-export="tsv">表をコピー（TSV）</button>
+      </div>
+      <p class="note">いま開いているタブ（長さ・角度・縞）の表を保存します。Excel・Numbers 用は表の入ったファイル（.xlsx）で，縞は山の位置のグラフも入ります。iPad の Numbers で開くときは「Numbers 用」を使います。CSV はコンマ区切りの文字だけのファイルです。JSON は「散布図＆フィッティングツール」「繰り返し測定の比較ツール」で読み込めます。</p>
+      <p class="export-msg"></p>
+    </section>
+
+    <p class="site-foot">物理実験ツール · 2027年1月版</p>
+  </main>
+
+<script>
+// ---------- 共通部品（bouncetimer202701 と同じ）：グラフ描画と保存 ----------
+// 外部ライブラリは使わない（オフラインの iPad でも動くように）
+const Lab = (() => {
+  "use strict";
+
+  const COL = {
+    plot: "#ffffff",
+    grid: "#efede6",
+    axis: "#bfbcb0",
+    zero: "#9a978c",
+    text: "#73726c",
+    ink: "#141413",
+  };
+
+  // ---------- 数値・目盛り ----------
+
+  function niceStep(range, count) {
+    const raw = range / Math.max(1, count);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  }
+
+  function niceTicks(min, max, count) {
+    const step = niceStep(max - min, count);
+    const start = Math.floor(min / step + 1e-9) * step;
+    const end = Math.ceil(max / step - 1e-9) * step;
+    const ticks = [];
+    for (let v = start; v <= end + step * 1e-6; v += step) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+    return { ticks, step };
+  }
+
+  function decimalsFor(step) {
+    return Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+  }
+
+  function extent(values) {
+    const v = values.filter(Number.isFinite);
+    if (!v.length) return [0, 1];
+    let lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < 1e-12) { lo -= 1; hi += 1; }
+    return [lo, hi];
+  }
+
+  // ---------- グラフ ----------
+
+  // 軸の見出し：量の記号は Times New Roman の斜体，添字は小さく，単位は立体
+  function drawAxisLabel(ctx, label, x, y, rotate) {
+    if (!label) return;
+    const size = 15;
+    const parts = [];
+    if (label.sym) parts.push({ text: label.sym, font: `italic ${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.sub) parts.push({ text: label.sub, font: `italic ${Math.round(size * 0.72)}px "Times New Roman", Times, serif`, dy: size * 0.28 });
+    if (label.unit) parts.push({ text: (label.sym ? " " : "") + `[${label.unit}]`, font: `${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.text) parts.push({ text: label.text, font: `${size - 2}px ${getComputedStyle(document.body).fontFamily}`, dy: 0 });
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotate) ctx.rotate(-Math.PI / 2);
+    let total = 0;
+    parts.forEach(p => { ctx.font = p.font; p.w = ctx.measureText(p.text).width; total += p.w; });
+    let cx = -total / 2;
+    ctx.fillStyle = COL.ink;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    parts.forEach(p => { ctx.font = p.font; ctx.fillText(p.text, cx, p.dy); cx += p.w; });
+    ctx.restore();
+  }
+
+  // o = {
+  //   series: [{ pts: [{x, y}], color, mode: "line" | "dot" | "both", width, radius }],
+  //   xRange, yRange（省略で自動）, includeZeroY, xLabel / yLabel: { sym, sub, unit, text },
+  //   refLines: [{ y, color, dash, label }], marker: { x, y, color }
+  // }
+  // 戻り値はタップした位置から値を求めるための座標変換
+  function drawPlot(canvas, o) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth || 600, cssH = canvas.clientHeight || 300;
+    const pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const m = { l: 62, r: 14, t: 12, b: 50 };
+    const pw = Math.max(10, cssW - m.l - m.r), ph = Math.max(10, cssH - m.t - m.b);
+    const all = o.series.flatMap(s => s.pts);
+
+    let [x0, x1] = o.xRange || extent(all.map(p => p.x));
+    let [y0, y1] = o.yRange || extent(all.map(p => p.y));
+    if (!o.yRange && o.includeZeroY) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }
+    const xt = niceTicks(x0, x1, Math.max(3, Math.round(pw / 90)));
+    const yt = niceTicks(y0, y1, Math.max(3, Math.round(ph / 55)));
+    if (!o.xRange) { x0 = xt.ticks[0]; x1 = xt.ticks[xt.ticks.length - 1]; }
+    if (!o.yRange) { y0 = yt.ticks[0]; y1 = yt.ticks[yt.ticks.length - 1]; }
+
+    const X = x => m.l + (x - x0) / (x1 - x0) * pw;
+    const Y = y => m.t + ph - (y - y0) / (y1 - y0) * ph;
+
+    ctx.fillStyle = COL.plot;
+    ctx.fillRect(m.l, m.t, pw, ph);
+
+    // 目盛り線と数値
+    ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.fillStyle = COL.text;
+    ctx.lineWidth = 1;
+    const xd = decimalsFor(xt.step), yd = decimalsFor(yt.step);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    xt.ticks.forEach(v => {
+      if (v < x0 - 1e-9 || v > x1 + 1e-9) return;
+      const px = Math.round(X(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(px, m.t); ctx.lineTo(px, m.t + ph); ctx.stroke();
+      ctx.fillText(v.toFixed(xd), px, m.t + ph + 6);
+    });
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    yt.ticks.forEach(v => {
+      if (v < y0 - 1e-9 || v > y1 + 1e-9) return;
+      const py = Math.round(Y(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.fillText(v.toFixed(yd), m.l - 8, py);
+    });
+    if (y0 < 0 && y1 > 0) {
+      const py = Math.round(Y(0)) + 0.5;
+      ctx.strokeStyle = COL.zero;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+    }
+    ctx.strokeStyle = COL.axis;
+    ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw - 1, ph - 1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(m.l, m.t, pw, ph);
+    ctx.clip();
+
+    (o.refLines || []).forEach(r => {
+      const py = Y(r.y);
+      ctx.strokeStyle = r.color || COL.ink;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(r.dash || [6, 4]);
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.setLineDash([]);
+      if (r.label) {
+        ctx.fillStyle = r.color || COL.ink;
+        ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(r.label, m.l + pw - 6, py - 3);
+      }
+    });
+
+    o.series.forEach(s => {
+      const pts = s.pts.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+      if (!pts.length) return;
+      const mode = s.mode || "line";
+      if (mode === "line" || mode === "both") {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width || 2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+        ctx.stroke();
+      }
+      if (mode === "dot" || mode === "both") {
+        ctx.fillStyle = s.color;
+        const r = s.radius || 3.5;
+        pts.forEach(p => { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), r, 0, Math.PI * 2); ctx.fill(); });
+      }
+    });
+
+    if (o.marker && Number.isFinite(o.marker.x) && Number.isFinite(o.marker.y)) {
+      const mx = X(o.marker.x), my = Y(o.marker.y);
+      ctx.strokeStyle = "rgba(20,20,19,0.25)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mx, m.t); ctx.lineTo(mx, m.t + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = o.marker.color || COL.ink;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    drawAxisLabel(ctx, o.xLabel, m.l + pw / 2, cssH - 12, false);
+    drawAxisLabel(ctx, o.yLabel, 16, m.t + ph / 2, true);
+
+    return { X, Y, x0, x1, y0, y1, m, pw, ph, xAt: px => x0 + (px - m.l) / pw * (x1 - x0) };
+  }
+
+  // タップ・クリックした位置の x（グラフの値）を返す
+  function xFromEvent(canvas, geom, e) {
+    if (!geom) return null;
+    const rect = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    return geom.xAt(p.clientX - rect.left);
+  }
+
+  function nearest(pts, x) {
+    let best = null, bd = Infinity;
+    pts.forEach(p => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+
+  // ---------- 保存 ----------
+
+  function stamp() {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  // ---------- .xlsx（XML を zip にまとめたもの） ----------
+
+  let crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = Array.from({ length: 256 }, (_, n) => {
+        for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+        return n >>> 0;
+      });
+    }
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+
+  // 圧縮なし（store）の zip
+  function zipBlob(files, type) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    const d = new Date();
+    const dosDate = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    const dosTime = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+    let offset = 0;
+    files.forEach(([name, text]) => {
+      const nb = enc.encode(name), body = enc.encode(text), crc = crc32(body);
+      const header = isCentral => {
+        const v = new DataView(new ArrayBuffer(isCentral ? 46 : 30));
+        let p = 0;
+        const u16 = x => { v.setUint16(p, x, true); p += 2; };
+        const u32 = x => { v.setUint32(p, x, true); p += 4; };
+        u32(isCentral ? 0x02014b50 : 0x04034b50);
+        if (isCentral) u16(20);
+        u16(20); u16(0x800); u16(0); u16(dosTime); u16(dosDate);
+        u32(crc); u32(body.length); u32(body.length); u16(nb.length); u16(0);
+        if (isCentral) { u16(0); u16(0); u16(0); u32(0); u32(offset); }
+        return new Uint8Array(v.buffer);
+      };
+      central.push(header(true), nb);
+      parts.push(header(false), nb, body);
+      offset += 30 + nb.length + body.length;
+    });
+    const centralLen = central.reduce((s, x) => s + x.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralLen, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type });
+  }
+
+  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const colName = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+  const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+  const NS_C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+  // Numbers は軸の見出しの書体を 1 文字目にそろえてしまう（単位まで斜体になる）ので，
+  // Numbers 用では記号を数学用イタリックの文字（𝑡 など）にして，見出し全体は立体で書く
+  const mathItalic = s => [...s].map(c =>
+    c === "h" ? "ℎ"
+      : /[a-z]/.test(c) ? String.fromCodePoint(0x1D44E + c.charCodeAt(0) - 97)
+      : /[A-Z]/.test(c) ? String.fromCodePoint(0x1D434 + c.charCodeAt(0) - 65)
+      : c).join("");
+
+  function relsXml(list) {
+    return XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${NS_R}/${type}" Target="${target}"/>`).join("") +
+      "</Relationships>";
+  }
+
+  // 軸の見出し：Excel 用は記号（ラテン文字だけ）を斜体の Times New Roman，単位は立体
+  function axisTitleXml(label, rotate, forNumbers) {
+    const run = (text, italic, extra) =>
+      `<a:r><a:rPr lang="ja-JP" sz="1200" b="0" i="${italic ? 1 : 0}"${extra || ""}><a:latin typeface="Times New Roman"/></a:rPr><a:t>${xmlEsc(text)}</a:t></a:r>`;
+    const unit = label.unit ? `[${label.unit}]` : "";
+    let body;
+    if (forNumbers) {
+      body = run((label.sym ? mathItalic(label.sym) + (label.sub ? mathItalic(label.sub) : "") + (unit ? " " : "") : "") + unit + (label.text || ""), false);
+    } else {
+      body = (label.sym || "").split(/([A-Za-z]+)/).filter(Boolean).map(s => run(s, /[A-Za-z]/.test(s))).join("") +
+        (label.sub ? run(label.sub, true, ' baseline="-25000"') : "") +
+        (unit ? run((label.sym ? " " : "") + unit, false) : "") +
+        (label.text ? run(label.text, false) : "");
+    }
+    return `<c:title><c:tx><c:rich><a:bodyPr${rotate ? ' rot="-5400000" vert="horz"' : ""}/><a:p>${body}</a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  }
+
+  function numRefXml(ref, vals) {
+    return `<c:numRef><c:f>${ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vals.length}"/>` +
+      vals.map((v, i) => (typeof v === "number" && Number.isFinite(v)) ? `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>` : "").join("") +
+      "</c:numCache></c:numRef>";
+  }
+
+  // chart = { title, x: { col, sym, sub, unit }, y: { sym, sub, unit }, series: [{ name, col, color }], line }
+  function chartXml(chart, sheetName, rows, forNumbers) {
+    const n = rows.length;
+    const ref = c => `'${sheetName}'!$${colName(c)}$2:$${colName(c)}$${n + 1}`;
+    const colVals = c => rows.map(r => r[c]);
+    const xs = colVals(chart.x.col);
+    const sers = chart.series.map((s, i) => {
+      const color = s.color.replace("#", "").toUpperCase();
+      const line = chart.line
+        ? `<a:ln w="15875"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln>`
+        : `<a:ln w="12700"><a:noFill/></a:ln>`;
+      const marker = chart.line && chart.noMarker
+        ? '<c:marker><c:symbol val="none"/></c:marker>'
+        : `<c:marker><c:symbol val="circle"/><c:size val="4"/><c:spPr><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`;
+      return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xmlEsc(s.name)}</c:v></c:tx><c:spPr>${line}</c:spPr>${marker}` +
+        `<c:xVal>${numRefXml(ref(chart.x.col), xs)}</c:xVal><c:yVal>${numRefXml(ref(s.col), colVals(s.col))}</c:yVal><c:smooth val="0"/></c:ser>`;
+    }).join("");
+    const axis = (id, cross, pos, label, rotate) =>
+      `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>` +
+      `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E8E6DC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>` +
+      axisTitleXml(label, rotate, forNumbers) +
+      `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>` +
+      `<c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`;
+    const legend = chart.series.length > 1 ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : "";
+    return XML_HEAD + `<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:roundedCorners val="0"/><c:chart>` +
+      `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" sz="1400" b="1"/><a:t>${xmlEsc(chart.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` +
+      `<c:plotArea><c:layout/><c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${sers}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>` +
+      axis(1, 2, "b", chart.x, false) + axis(2, 1, "l", chart.y, true) +
+      `</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+  }
+
+  // header: 見出し，rows: 数値（空欄は null，文字列も可）の2次元配列，charts: chartXml の引数
+  function buildXlsx(header, rows, charts, forNumbers) {
+    const sheetName = "データ";
+    const strings = [], strIdx = new Map();
+    const sst = s => { if (!strIdx.has(s)) { strIdx.set(s, strings.length); strings.push(s); } return strIdx.get(s); };
+    const cell = (v, r, c) => {
+      const ref = colName(c) + (r + 1);
+      if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
+      if (typeof v === "string" && v !== "") return `<c r="${ref}" t="s"><v>${sst(v)}</v></c>`;
+      return "";
+    };
+    const sheetRows = [header, ...rows].map((row, r) =>
+      `<row r="${r + 1}">` + row.map((v, c) => cell(v, r, c)).join("") + "</row>").join("");
+
+    const W = 9, H = 20;
+    const anchors = charts.map((_, k) => {
+      const c0 = header.length + 1, r0 = 1 + k * (H + 1);
+      return `<xdr:twoCellAnchor><xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+        `<xdr:to><xdr:col>${c0 + W}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0 + H}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+        `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k + 2}" name="グラフ ${k + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+        `<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="rId${k + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+    }).join("");
+
+    const OX = "application/vnd.openxmlformats-officedocument.";
+    const files = [
+      ["[Content_Types].xml", XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        `<Override PartName="/xl/workbook.xml" ContentType="${OX}spreadsheetml.sheet.main+xml"/>` +
+        `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${OX}spreadsheetml.worksheet+xml"/>` +
+        `<Override PartName="/xl/styles.xml" ContentType="${OX}spreadsheetml.styles+xml"/>` +
+        `<Override PartName="/xl/sharedStrings.xml" ContentType="${OX}spreadsheetml.sharedStrings+xml"/>` +
+        (charts.length ? `<Override PartName="/xl/drawings/drawing1.xml" ContentType="${OX}drawing+xml"/>` : "") +
+        charts.map((_, k) => `<Override PartName="/xl/charts/chart${k + 1}.xml" ContentType="${OX}drawingml.chart+xml"/>`).join("") +
+        "</Types>"],
+      ["_rels/.rels", relsXml([["rId1", "officeDocument", "xl/workbook.xml"]])],
+      ["xl/workbook.xml", XML_HEAD + `<workbook xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", relsXml([["rId1", "worksheet", "worksheets/sheet1.xml"], ["rId2", "styles", "styles.xml"], ["rId3", "sharedStrings", "sharedStrings.xml"]])],
+      ["xl/styles.xml", XML_HEAD + `<styleSheet xmlns="${NS_MAIN}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>` +
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>'],
+      ["xl/worksheets/sheet1.xml", XML_HEAD + `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><cols><col min="1" max="${header.length}" width="15" customWidth="1"/></cols>` +
+        `<sheetData>${sheetRows}</sheetData>${charts.length ? '<drawing r:id="rId1"/>' : ""}</worksheet>`],
+      // 共有文字列は表を組み立てたあとで（ここで文字列が出そろう）
+      ["xl/sharedStrings.xml", XML_HEAD + `<sst xmlns="${NS_MAIN}" count="${strings.length}" uniqueCount="${strings.length}">` +
+        strings.map(s => `<si><t>${xmlEsc(s)}</t></si>`).join("") + "</sst>"],
+    ];
+    if (charts.length) {
+      files.push(["xl/worksheets/_rels/sheet1.xml.rels", relsXml([["rId1", "drawing", "../drawings/drawing1.xml"]])]);
+      files.push(["xl/drawings/drawing1.xml", XML_HEAD + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS_A}" xmlns:r="${NS_R}">${anchors}</xdr:wsDr>`]);
+      files.push(["xl/drawings/_rels/drawing1.xml.rels", relsXml(charts.map((_, k) => [`rId${k + 1}`, "chart", `../charts/chart${k + 1}.xml`]))]);
+      charts.forEach((ch, k) => files.push([`xl/charts/chart${k + 1}.xml`, chartXml(ch, sheetName, rows, forNumbers)]));
+    }
+    return zipBlob(files, OX + "spreadsheetml.sheet");
+  }
+
+  // ---------- 保存ボタン ----------
+  // getData() は { base, header, rows, charts, series, meta } を返す（データが無ければ null）
+  //   series: JSON 用 [{ name, sym, sub, unit, t, y, dt }]（lab の datafit・repeat でも読める形式 lab-data）
+  function wireExport(root, getData, source) {
+    const msg = root.querySelector(".export-msg");
+    const say = (text, kind) => { msg.textContent = text; msg.className = "export-msg" + (kind ? " " + kind : ""); };
+    const where = "iPad では「ファイル」App の「ダウンロード」に入ります。";
+    root.querySelectorAll("[data-export]").forEach(btn => btn.addEventListener("click", async () => {
+      const d = getData();
+      if (!d || !d.rows.length) { say("保存するデータがありません。先に測定してください。", "err"); return; }
+      const kind = btn.dataset.export;
+      try {
+        if (kind === "xlsx" || kind === "numbers") {
+          const fn = `${d.base}_${stamp()}${kind === "numbers" ? "_Numbers" : ""}.xlsx`;
+          saveBlob(buildXlsx(d.header, d.rows, d.charts, kind === "numbers"), fn);
+          say(`${fn} を保存しました（表とグラフ入り）。${where}`, "ok");
+        } else if (kind === "json") {
+          const doc = { format: "lab-data", version: 1, source, date: new Date().toISOString(), ...(d.meta ? { meta: d.meta } : {}), ...(d.x ? { x: d.x } : {}), series: d.series };
+          const fn = `${d.base}_${stamp()}.json`;
+          saveBlob(new Blob([JSON.stringify(doc)], { type: "application/json" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "csv") {
+          // CSV（コンマ区切り）。Excel で文字化けしないように先頭に BOM をつける（202612 で追加。gravity202612 と同じ）
+          const q = v => v === null || v === undefined ? "" : (typeof v === "string" && /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v));
+          const text = "\uFEFF" + (d.csvRows || [d.header, ...d.rows]).map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+          const fn = `${d.base}_${stamp()}.csv`;
+          saveBlob(new Blob([text], { type: "text/csv;charset=utf-8" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "tsv") {
+          const text = (d.tsv || [d.header, ...d.rows].map(r => r.map(v => v === null || v === undefined ? "" : v).join("\t")).join("\n")) + "\n";
+          const ok = await copyText(text);
+          say(ok ? "表をコピーしました。スプレッドシートのセルに貼り付けてください。" : "コピーできませんでした。", ok ? "ok" : "err");
+        }
+      } catch (e) {
+        console.error(e);
+        say("保存できませんでした。", "err");
+      }
+    }));
+  }
+
+  return { drawPlot, xFromEvent, nearest, wireExport, buildXlsx, stamp, copyText, extent };
+})();
+
+</script>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const MAX_SIDE = 2400;        // 写真はこの大きさ（長い辺の点の数）まで縮めて使う
+  const HIT_PX = 26;            // 点をつかめる範囲（画面の px）
+  const TAP_MOVE = 8;           // これより指が動いたらタップではなく移動
+  const BAND = 4;               // 縞の線に沿って明るさを読むとき，線の両側に何点ぶん平均するか
+  const COLOR = { meas: "#d97757", meas2: "#2f6db5", scale: "#3f7d4e", peak: "#141413" };
+
+  // =====================================================================
+  // 計算（画面に関係しない部分。check/ の点検でも直接呼ぶ）
+  // =====================================================================
+
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const toDeg = r => r * 180 / Math.PI;
+
+  // 頂点 v と2点 a，b：角 ∠avb（0〜180°）
+  function angle3(v, a, b) {
+    const ux = a.x - v.x, uy = a.y - v.y, wx = b.x - v.x, wy = b.y - v.y;
+    const n = Math.hypot(ux, uy) * Math.hypot(wx, wy);
+    if (n < 1e-9) return NaN;
+    return toDeg(Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy) / n))));
+  }
+
+  // 2本の線 p1p2 と p3p4 のなす角（0〜90°。もう一方の角は 180° − θ）
+  function angle4(p1, p2, p3, p4) {
+    const ux = p2.x - p1.x, uy = p2.y - p1.y, wx = p4.x - p3.x, wy = p4.y - p3.y;
+    const n = Math.hypot(ux, uy) * Math.hypot(wx, wy);
+    if (n < 1e-9) return NaN;
+    return toDeg(Math.acos(Math.min(1, Math.abs(ux * wx + uy * wy) / n)));
+  }
+
+  // 写真の明るさ（0〜255）の配列をつくる
+  function luminance(data, w, h) {
+    const lum = new Float32Array(w * h);
+    for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = 0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2];
+    return lum;
+  }
+
+  function bilinear(lum, w, h, x, y) {
+    if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return NaN;
+    const x0 = Math.min(w - 2, Math.floor(x)), y0 = Math.min(h - 2, Math.floor(y));
+    const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return (lum[i] * (1 - fx) + lum[i + 1] * fx) * (1 - fy) + (lum[i + w] * (1 - fx) + lum[i + w + 1] * fx) * fy;
+  }
+
+  // 線 a→b に沿って 1 点ごとに明るさを読む（線の両側 band 点ぶんを平均）
+  // 戻り値 { prof: 明るさの配列, step: 1つ分の長さ（写真の点） }
+  function sampleLine(lum, w, h, a, b, band) {
+    const len = dist(a, b);
+    const n = Math.max(2, Math.round(len) + 1);
+    const step = len / (n - 1);
+    const ux = (b.x - a.x) / (len || 1), uy = (b.y - a.y) / (len || 1);
+    const nx = -uy, ny = ux;
+    const prof = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const cx = a.x + ux * step * i, cy = a.y + uy * step * i;
+      let s = 0, c = 0;
+      for (let k = -band; k <= band; k++) {
+        const v = bilinear(lum, w, h, cx + nx * k, cy + ny * k);
+        if (Number.isFinite(v)) { s += v; c++; }
+      }
+      prof[i] = c ? s / c : (i ? prof[i - 1] : 0);
+    }
+    return { prof, step };
+  }
+
+  function gaussSmooth(a, sigma) {
+    const n = a.length, out = new Float64Array(n);
+    if (!(sigma >= 0.5)) { out.set(a); return out; }
+    const r = Math.ceil(sigma * 3), ker = [];
+    for (let k = -r; k <= r; k++) ker.push(Math.exp(-k * k / (2 * sigma * sigma)));
+    for (let i = 0; i < n; i++) {
+      let s = 0, ws = 0;
+      for (let k = -r; k <= r; k++) {
+        const j = i + k;
+        if (j < 0 || j >= n) continue;
+        s += a[j] * ker[k + r]; ws += ker[k + r];
+      }
+      out[i] = s / ws;
+    }
+    return out;
+  }
+
+  // 長さ win の窓の平均。端では窓をずらして長さを保つ（窓が1周期ぶんなら，どこでも縞の平均の明るさになり，端の山がずれない）
+  function windowMean(a, win) {
+    const n = a.length, W = Math.max(1, Math.min(n, Math.round(win))), out = new Float64Array(n);
+    const pre = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + a[i];
+    for (let i = 0; i < n; i++) {
+      const lo = Math.max(0, Math.min(n - W, i - Math.floor(W / 2)));
+      out[i] = (pre[lo + W] - pre[lo]) / W;
+    }
+    return out;
+  }
+
+  // 写真のざらつき（ノイズ）の大きさ：2階差分の中央値から
+  function noiseLevel(p) {
+    const d = [];
+    for (let i = 1; i < p.length - 1; i++) d.push(Math.abs(p[i - 1] - 2 * p[i] + p[i + 1]));
+    d.sort((x, y) => x - y);
+    return d.length ? d[d.length >> 1] / 0.6745 / Math.sqrt(6) : 0;
+  }
+
+  function movingAvg(a, win) {
+    const n = a.length, out = new Float64Array(n), half = Math.max(1, Math.floor(win / 2));
+    const pre = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + a[i];
+    for (let i = 0; i < n; i++) {
+      const lo = Math.max(0, i - half), hi = Math.min(n, i + half + 1);
+      out[i] = (pre[hi] - pre[lo]) / (hi - lo);
+    }
+    return out;
+  }
+
+  // 縞の1周期（配列の何個分か）を自己相関で見積もる。見つからなければ null
+  function estimatePeriod(p) {
+    const n = p.length;
+    if (n < 16) return null;
+    const trend = movingAvg(p, Math.max(5, Math.round(n / 2.5)));
+    const q = gaussSmooth(p.map((v, i) => v - trend[i]), 1);
+    const maxLag = Math.floor(n / 2);
+    const r = new Float64Array(maxLag + 2);
+    for (let lag = 0; lag <= maxLag + 1 && lag < n; lag++) {
+      let s = 0;
+      for (let i = 0; i + lag < n; i++) s += q[i] * q[i + lag];
+      r[lag] = s / (n - lag);
+    }
+    if (!(r[0] > 1e-9)) return null;
+    let z = 1;
+    while (z <= maxLag && r[z] > 0) z++;
+    if (z > maxLag) return null;
+    let gmax = -Infinity;
+    for (let l = z; l <= maxLag; l++) gmax = Math.max(gmax, r[l]);
+    if (!(gmax > 0.25 * r[0])) return null;   // 周期のそろった縞なら 1周期ずれても似ている（ノイズだけなら 0.1 ほど）
+    for (let l = Math.max(z, 2); l <= maxLag; l++) {
+      if (r[l] > r[l - 1] && r[l] >= r[l + 1] && r[l] >= 0.6 * gmax) {
+        const d = r[l - 1] - 2 * r[l] + r[l + 1];
+        return l + (d < 0 ? 0.5 * (r[l - 1] - r[l + 1]) / d : 0);
+      }
+    }
+    return null;
+  }
+
+  // 山の中心を，まわり3点の放物線で少数まで求める
+  function refine(s, i) {
+    if (i <= 0 || i >= s.length - 1) return i;
+    const d = s[i - 1] - 2 * s[i] + s[i + 1];
+    if (!(d < 0)) return i;
+    return i + Math.max(-0.5, Math.min(0.5, 0.5 * (s[i - 1] - s[i + 1]) / d));
+  }
+
+  // 明線（dark なら暗線）の中心を自動で見つける
+  // 戻り値 { peaks: 配列の位置（小数）, period: 周期（なければ null）, smooth: 見やすくした明るさ, sig: 山さがし用（明線が上） }
+  function detectPeaks(prof, dark) {
+    const n = prof.length;
+    const sgn = dark ? -1 : 1;
+    const T = estimatePeriod(prof);
+    const sigma = T ? Math.max(0.8, T / 10) : 2;
+    const smooth = gaussSmooth(prof, sigma);
+    // 周期が見つからない（山が1〜2本など）ときは，明るさの中央値（山のない所の明るさ）を引く
+    // （細い窓の平均を引くと，幅の広い山が割れたり中心がずれたりするため。点検で直した）
+    const med = T ? 0 : Array.from(smooth).sort((a, b) => a - b)[n >> 1];
+    const base = T ? windowMean(smooth, Math.max(3, T)) : new Float64Array(n).fill(med);
+    const sig = smooth.map((v, i) => sgn * (v - base[i]));
+    let maxSig = 0, iMax = 0;
+    for (let i = 0; i < n; i++) if (sig[i] > maxSig) { maxSig = sig[i]; iMax = i; }
+    // 周期が見つからず，山がざらつきと同じくらいなら，山はないとする
+    if (!T && maxSig < 4 * noiseLevel(prof)) return { peaks: [], period: null, smooth, sig };
+    // 周期がないときは，いちばん高い山の半値幅 w を山の幅とみなす
+    let w = 0;
+    if (!T) {
+      let lo = iMax, hi = iMax;
+      while (lo > 0 && sig[lo] > 0.5 * maxSig) lo--;
+      while (hi < n - 1 && sig[hi] > 0.5 * maxSig) hi++;
+      w = hi - lo;
+    }
+    const thr = T ? 0.12 * maxSig : 0.25 * maxSig;
+    const cand = [];
+    for (let i = 1; i < n - 1; i++) {
+      if (sig[i] > sig[i - 1] && sig[i] >= sig[i + 1] && sig[i] > thr) cand.push(i);
+    }
+    // 近すぎる山は高い方だけ残す
+    const minSep = T ? 0.55 * T : Math.max(6, 1.5 * w);
+    cand.sort((a, b) => sig[b] - sig[a]);
+    const kept = [];
+    cand.forEach(i => { if (kept.every(k => Math.abs(k - i) >= minSep)) kept.push(i); });
+    // 線の端で切れた山は数えない
+    const edge = T ? 0.3 * T : 2;
+    // 中心：周期があるときは3点の放物線，ないとき（幅の広い山が多い）は半分の高さより上の重心
+    const center = i => {
+      if (T) return refine(sig, i);
+      const h = 0.5 * sig[i];
+      let lo = i, hi = i, s = 0, m = 0;
+      while (lo > 0 && sig[lo - 1] > h && sig[lo - 1] <= sig[lo] + 0.5 * sig[i]) lo--;
+      while (hi < n - 1 && sig[hi + 1] > h && sig[hi + 1] <= sig[hi] + 0.5 * sig[i]) hi++;
+      for (let j = lo; j <= hi; j++) { const wt = sig[j] - h; s += wt; m += wt * j; }
+      return s > 0 ? m / s : i;
+    };
+    const peaks = kept.filter(i => i >= edge && i <= n - 1 - edge).sort((a, b) => a - b).map(center);
+    return { peaks, period: T, smooth, sig };
+  }
+
+  // タップした所（配列の位置 x）に近い山を外す，なければ近くの山を足す
+  function togglePeak(det, x) {
+    const n = det.sig.length;
+    const T = det.period;
+    const reach = T ? 0.3 * T : 6;
+    let bi = -1, bd = Infinity;
+    det.peaks.forEach((p, i) => { const d = Math.abs(p - x); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0 && bd <= reach) { det.peaks.splice(bi, 1); return "removed"; }
+    const w = T ? 0.35 * T : 8;
+    const lo = Math.max(1, Math.floor(x - w)), hi = Math.min(n - 2, Math.ceil(x + w));
+    let best = -1, bv = -Infinity;
+    for (let i = lo; i <= hi; i++) if (det.sig[i] > bv) { bv = det.sig[i]; best = i; }
+    if (best < 0) return "none";
+    det.peaks.push(refine(det.sig, best));
+    det.peaks.sort((a, b) => a - b);
+    return "added";
+  }
+
+  // 山の位置（長さ）から間隔の平均・標準偏差・1つずつの間隔
+  function spacingStats(pos) {
+    const p = [...pos].sort((a, b) => a - b);
+    const gaps = p.slice(1).map((v, i) => v - p[i]);
+    if (!gaps.length) return { n: p.length, gaps, mean: NaN, sd: NaN };
+    const mean = (p[p.length - 1] - p[0]) / gaps.length;
+    const sd = gaps.length > 1 ? Math.sqrt(gaps.reduce((s, g) => s + (g - mean) ** 2, 0) / (gaps.length - 1)) : NaN;
+    return { n: p.length, gaps, mean, sd };
+  }
+
+  // =====================================================================
+  // 画面
+  // =====================================================================
+
+  const canvas = $("photoCanvas");
+  const ctx = canvas.getContext("2d");
+
+  let work = null;          // 縮めた写真（canvas）
+  let iw = 0, ih = 0, lum = null;
+  let view = { s: 1, ox: 0, oy: 0 };
+  let tab = "len";          // "len" | "ang" | "fringe"
+  let scaleMode = false;    // ものさしを合わせているところ
+  let angKind = "3";
+  let dark = false;
+  const scale = { pts: [] };
+  const lengths = [];       // { a, b }
+  const angles = [];        // { kind, pts }
+  let fringe = null;        // { a, b }
+  let pending = [];         // 置きかけの点
+  let det = null;           // 縞の山さがしの結果
+  let prof = null;          // { prof, step }
+  let drag = null;          // { pt, x, y }
+  let gesture = null;
+  const pointers = new Map();
+  let fileName = "";
+
+  function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.className = "status" + (kind ? " " + kind : ""); }
+
+  // ---------- 縮尺 ----------
+  function cmValue() { const v = parseFloat($("scaleCm").value); return v > 0 ? v : NaN; }
+  function cmPerPx() {
+    if (scale.pts.length < 2) return NaN;
+    const d = dist(scale.pts[0], scale.pts[1]);
+    return d > 1 ? cmValue() / d : NaN;
+  }
+  const hasScale = () => Number.isFinite(cmPerPx());
+  const unit = () => hasScale() ? "cm" : "px";
+  const conv = px => hasScale() ? px * cmPerPx() : px;
+  const fmtLen = (v, dig) => Number.isFinite(v) ? v.toFixed(hasScale() ? dig : 1) : "—";
+
+  // ---------- 写真を読む ----------
+  function useImage(src, name) {
+    const w0 = src.naturalWidth || src.width, h0 = src.naturalHeight || src.height;
+    if (!w0 || !h0) { setStatus("写真を読めませんでした"); return; }
+    const k = Math.min(1, MAX_SIDE / Math.max(w0, h0));
+    const nw = Math.round(w0 * k), nh = Math.round(h0 * k);
+    // 前の写真の canvas をすぐ空にする（iPad の Safari は canvas のメモリの上限が小さく，何枚も入れると描けなくなるため。点検で直した）
+    if (work && work.getContext) { work.width = 0; work.height = 0; }
+    const next = document.createElement("canvas");
+    next.width = nw; next.height = nh;
+    const wc = next.getContext("2d");
+    let data = null;
+    try {
+      wc.imageSmoothingEnabled = true;
+      wc.imageSmoothingQuality = "high";   // 縮めるときに細かい縞がつぶれにくいように
+      wc.drawImage(src, 0, 0, nw, nh);
+      data = wc.getImageData(0, 0, nw, nh).data;
+    } catch (err) {
+      console.error(err);
+    }
+    if (!data) { next.width = 0; next.height = 0; work = null; lum = null; iw = ih = 0; scaleMode = false;
+      scale.pts = []; lengths.length = 0; angles.length = 0; fringe = null; pending = []; det = null; prof = null; $("photoEmpty").hidden = false; $("photoBox").classList.add("empty"); setStatus("写真を読めませんでした。ページを読み込み直してから，もう一度入れてください。"); refresh(); return; }
+    work = next; iw = nw; ih = nh;
+    lum = luminance(data, iw, ih);
+    fileName = name || "";
+    scale.pts = []; lengths.length = 0; angles.length = 0; fringe = null; pending = []; det = null; prof = null;
+    $("photoEmpty").hidden = true;
+    $("photoBox").classList.remove("empty");
+    fitView();
+    scaleMode = tab !== "ang";
+    setStatus(`写真を読み込みました（${iw}×${ih} 点）`, "done");
+    refresh();
+  }
+
+  $("fileInput").addEventListener("change", e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => { useImage(img, f.name); URL.revokeObjectURL(url); };
+    img.onerror = () => { setStatus("この写真は開けませんでした。JPEG か PNG で試してください。"); URL.revokeObjectURL(url); };
+    img.src = url;
+    e.target.value = "";
+  });
+
+  // 見本の写真：ものさし（1 cm = 60 点），縞（間隔 0.62 cm），35° に開いた2本の線
+  function makeDemo() {
+    const c = document.createElement("canvas");
+    c.width = 1800; c.height = 1200;
+    const g = c.getContext("2d");
+    g.fillStyle = "#5a5a55"; g.fillRect(0, 0, 1800, 1200);
+    // 縞
+    const img = g.createImageData(1500, 260);
+    for (let y = 0; y < 260; y++) for (let x = 0; x < 1500; x++) {
+      const X = x - 750;
+      const v = 20 + 220 * Math.exp(-(X * X) / (2 * 420 * 420)) * Math.pow(Math.cos(Math.PI * X / 37.2), 2) + (Math.random() - 0.5) * 24;
+      const j = (y * 1500 + x) * 4;
+      img.data[j] = Math.min(255, v * 1.0); img.data[j + 1] = Math.min(255, v * 0.25); img.data[j + 2] = Math.min(255, v * 0.2); img.data[j + 3] = 255;
+    }
+    g.putImageData(img, 150, 80);
+    // 角度（頂点 (450, 760)，右向きと 35°）
+    g.strokeStyle = "#f4f3ee"; g.lineWidth = 6; g.lineCap = "round";
+    const vx = 450, vy = 760, L = 420, th = 35 * Math.PI / 180;
+    g.beginPath(); g.moveTo(vx, vy); g.lineTo(vx + L, vy); g.stroke();
+    g.beginPath(); g.moveTo(vx, vy); g.lineTo(vx + L * Math.cos(th), vy - L * Math.sin(th)); g.stroke();
+    // 長さを測る見本：7.5 cm の棒
+    g.fillStyle = "#e9c46a"; g.fillRect(1100, 700, 450, 28);
+    // ものさし
+    g.fillStyle = "#fbfaf4"; g.fillRect(150, 1000, 1290, 120);
+    g.strokeStyle = "#141413"; g.fillStyle = "#141413"; g.lineWidth = 2;
+    g.font = "26px sans-serif"; g.textAlign = "center";
+    for (let mm = 0; mm <= 200; mm++) {
+      const x = 180 + mm * 6, hh = mm % 10 === 0 ? 46 : mm % 5 === 0 ? 32 : 20;
+      g.beginPath(); g.moveTo(x, 1000); g.lineTo(x, 1000 + hh); g.stroke();
+      if (mm % 10 === 0) g.fillText(String(mm / 10), x, 1080);
+    }
+    g.fillText("cm", 1400, 1110);
+    const im = new Image();
+    im.onload = () => useImage(im, "見本");
+    im.src = c.toDataURL("image/png");
+    c.width = 0; c.height = 0;   // 作業用の canvas はすぐ空にする
+  }
+  $("demoButton").addEventListener("click", makeDemo);
+
+  // ---------- 表示の位置と拡大 ----------
+  function cssSize() { return { w: canvas.clientWidth || 800, h: canvas.clientHeight || 500 }; }
+  function fitView() {
+    if (!work) return;
+    const { w, h } = cssSize();
+    const s = Math.min(w / iw, h / ih);
+    view = { s, ox: (w - iw * s) / 2, oy: (h - ih * s) / 2 };
+  }
+  function zoomAt(f, cx, cy) {
+    if (!work) return;
+    const { w, h } = cssSize();
+    const minS = Math.min(w / iw, h / ih) * 0.5, maxS = 12;
+    const s = Math.max(minS, Math.min(maxS, view.s * f));
+    const k = s / view.s;
+    view.ox = cx - (cx - view.ox) * k; view.oy = cy - (cy - view.oy) * k; view.s = s;
+    draw();
+  }
+  const toScreen = p => ({ x: view.ox + p.x * view.s, y: view.oy + p.y * view.s });
+  const toImage = (x, y) => ({ x: Math.max(0, Math.min(iw, (x - view.ox) / view.s)), y: Math.max(0, Math.min(ih, (y - view.oy) / view.s)) });
+
+  $("zoomIn").addEventListener("click", () => { const { w, h } = cssSize(); zoomAt(1.5, w / 2, h / 2); });
+  $("zoomOut").addEventListener("click", () => { const { w, h } = cssSize(); zoomAt(1 / 1.5, w / 2, h / 2); });
+  $("zoomFit").addEventListener("click", () => { fitView(); draw(); });
+  // Safari の2本指の拡大（ページごと拡大される）を止める
+  $("photoBox").addEventListener("gesturestart", e => { if (work) e.preventDefault(); });
+  canvas.addEventListener("wheel", e => {
+    if (!work) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  // ---------- いまつかめる点 ----------
+  function draggable() {
+    if (scaleMode) return [...scale.pts];
+    if (tab === "len") return [...lengths.flatMap(s => [s.a, s.b]), ...pending];
+    if (tab === "ang") return [...angles.flatMap(a => a.pts), ...pending];
+    return [...(fringe ? [fringe.a, fringe.b] : []), ...pending];
+  }
+  function hitTest(x, y) {
+    let best = null, bd = HIT_PX;
+    draggable().forEach(p => { const s = toScreen(p); const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+
+  // ---------- タップ ----------
+  function tapAt(x, y) {
+    if (!work) return;
+    const p = toImage(x, y);
+    if (scaleMode) {
+      if (scale.pts.length >= 2) return;
+      scale.pts.push(p);
+      if (scale.pts.length === 2) scaleMode = false;
+    } else if (tab === "len") {
+      pending.push(p);
+      if (pending.length === 2) { lengths.push({ a: pending[0], b: pending[1] }); pending = []; }
+    } else if (tab === "ang") {
+      pending.push(p);
+      if (pending.length === +angKind) { angles.push({ kind: angKind, pts: pending }); pending = []; }
+    } else {
+      if (fringe) return;
+      pending.push(p);
+      if (pending.length === 2) { fringe = { a: pending[0], b: pending[1] }; pending = []; computeFringe(); }
+    }
+    refresh();
+  }
+
+  // ---------- 指の操作（1本：タップ・点をずらす・写真を動かす，2本：拡大） ----------
+  function localXY(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+
+  canvas.addEventListener("pointerdown", e => {
+    if (!work) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 古いブラウザ */ }
+    const q = localXY(e);
+    pointers.set(e.pointerId, q);
+    if (pointers.size === 1) {
+      const hit = hitTest(q.x, q.y);
+      if (hit) { drag = { pt: hit, x: q.x, y: q.y }; gesture = null; }
+      else gesture = { type: "tap", x0: q.x, y0: q.y, ox0: view.ox, oy0: view.oy };
+    } else if (pointers.size === 2) {
+      drag = null;
+      const [a, b] = [...pointers.values()];
+      gesture = { type: "pinch", d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, s0: view.s, mx0: (a.x + b.x) / 2, my0: (a.y + b.y) / 2, ox0: view.ox, oy0: view.oy };
+    }
+    draw();
+  });
+
+  canvas.addEventListener("pointermove", e => {
+    if (!pointers.has(e.pointerId)) return;
+    const q = localXY(e);
+    pointers.set(e.pointerId, q);
+    if (drag) {
+      const p = toImage(q.x, q.y);
+      drag.pt.x = p.x; drag.pt.y = p.y; drag.x = q.x; drag.y = q.y;
+      refresh(true);
+    } else if (gesture && (gesture.type === "tap" || gesture.type === "pan")) {
+      const dx = q.x - gesture.x0, dy = q.y - gesture.y0;
+      if (gesture.type === "tap" && Math.hypot(dx, dy) > TAP_MOVE) gesture.type = "pan";
+      if (gesture.type === "pan") { view.ox = gesture.ox0 + dx; view.oy = gesture.oy0 + dy; draw(); }
+    } else if (gesture && gesture.type === "pinch" && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const { w, h } = cssSize();
+      const s = Math.max(Math.min(w / iw, h / ih) * 0.5, Math.min(12, gesture.s0 * d / gesture.d0));
+      const k = s / gesture.s0;
+      view.s = s;
+      view.ox = mx - (gesture.mx0 - gesture.ox0) * k;
+      view.oy = my - (gesture.my0 - gesture.oy0) * k;
+      draw();
+    }
+  });
+
+  function endPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (drag && pointers.size === 0) {
+      drag = null;
+      if (tab === "fringe" && fringe) computeFringe();
+      refresh();
+    } else if (gesture && gesture.type === "tap" && pointers.size === 0 && e.type === "pointerup") {
+      const g = gesture; gesture = null;
+      tapAt(g.x0, g.y0);
+    } else if (pointers.size === 0) {
+      gesture = null; draw();
+    } else {
+      gesture = { type: "none" };
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+
+  // ---------- 縞 ----------
+  function computeFringe() {
+    if (!fringe || !lum) { det = null; prof = null; return; }
+    prof = sampleLine(lum, iw, ih, fringe.a, fringe.b, BAND);
+    det = detectPeaks(prof.prof, dark);
+  }
+
+  function fringeRows() {
+    if (!det || !prof) return null;
+    const pos = det.peaks.map(i => conv(i * prof.step));
+    return { pos, st: spacingStats(pos) };
+  }
+
+  // ---------- 描画 ----------
+  function drawPoint(p, color, label) {
+    const s = toScreen(p);
+    ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2); ctx.fill();
+    if (label) tag(label, s.x + 12, s.y - 12, color);
+  }
+  function drawLine(a, b, color, width) {
+    const s = toScreen(a), t = toScreen(b);
+    ctx.lineWidth = width || 3; ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+    ctx.lineWidth = (width || 3) - 1.2; ctx.strokeStyle = color;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+  }
+  function tag(text, x, y, color) {
+    ctx.font = `600 15px ${getComputedStyle(document.body).fontFamily}`;
+    const w = ctx.measureText(text).width;
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.fillRect(x - 4, y - 12, w + 8, 22);
+    ctx.fillStyle = color; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y);
+  }
+
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const { w, h } = cssSize();
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!work) return;
+    ctx.imageSmoothingEnabled = view.s < 2;
+    ctx.drawImage(work, view.ox, view.oy, iw * view.s, ih * view.s);
+
+    // ものさし（いつも見せる。合わせている間は濃く）
+    if (scale.pts.length) {
+      if (scale.pts.length === 2) drawLine(scale.pts[0], scale.pts[1], COLOR.scale, scaleMode ? 4 : 3);
+      scale.pts.forEach(p => drawPoint(p, COLOR.scale));
+      if (scale.pts.length === 2) {
+        const m = toScreen({ x: (scale.pts[0].x + scale.pts[1].x) / 2, y: (scale.pts[0].y + scale.pts[1].y) / 2 });
+        tag(`ものさし ${Number.isFinite(cmValue()) ? cmValue() : "?"} cm`, m.x + 8, m.y + 22, COLOR.scale);
+      }
+    }
+
+    if (!scaleMode) {
+      if (tab === "len") {
+        lengths.forEach((s, i) => {
+          drawLine(s.a, s.b, COLOR.meas);
+          drawPoint(s.a, COLOR.meas); drawPoint(s.b, COLOR.meas);
+          const m = toScreen({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 });
+          tag(`${i + 1}: ${fmtLen(conv(dist(s.a, s.b)), 2)} ${unit()}`, m.x + 10, m.y - 14, COLOR.meas);
+        });
+        pending.forEach(p => drawPoint(p, COLOR.meas));
+      } else if (tab === "ang") {
+        angles.forEach((a, i) => drawAngle(a, i + 1));
+        pending.forEach((p, k) => {
+          if (angKind === "4" && k === 1) drawLine(pending[0], pending[1], COLOR.meas);
+          if (angKind === "3" && k === 1) drawLine(pending[0], pending[1], COLOR.meas);
+          drawPoint(p, angKind === "4" && k >= 2 ? COLOR.meas2 : COLOR.meas, angKind === "3" && k === 0 ? "頂点" : "");
+        });
+      } else {
+        if (fringe) {
+          drawLine(fringe.a, fringe.b, COLOR.meas, 3);
+          if (det && prof && !drag) {   // 線をずらしている間は古い印を出さない（指を離すと山を探し直す）
+            const ux = (fringe.b.x - fringe.a.x), uy = (fringe.b.y - fringe.a.y), L = Math.hypot(ux, uy) || 1;
+            const nx = -uy / L, ny = ux / L;
+            det.peaks.forEach(i => {
+              const t = i * prof.step / L;
+              const c = toScreen({ x: fringe.a.x + ux * t, y: fringe.a.y + uy * t });
+              ctx.lineWidth = 4; ctx.strokeStyle = "#ffffff";
+              ctx.beginPath(); ctx.moveTo(c.x - nx * 14, c.y - ny * 14); ctx.lineTo(c.x + nx * 14, c.y + ny * 14); ctx.stroke();
+              ctx.lineWidth = 2; ctx.strokeStyle = COLOR.peak;
+              ctx.beginPath(); ctx.moveTo(c.x - nx * 14, c.y - ny * 14); ctx.lineTo(c.x + nx * 14, c.y + ny * 14); ctx.stroke();
+            });
+          }
+          drawPoint(fringe.a, COLOR.meas); drawPoint(fringe.b, COLOR.meas);
+        }
+        pending.forEach(p => drawPoint(p, COLOR.meas));
+      }
+    } else {
+      pending.forEach(p => drawPoint(p, COLOR.meas));
+    }
+
+    if (drag) drawLoupe(drag);
+  }
+
+  function drawAngle(a, num) {
+    const P = a.pts;
+    if (a.kind === "3") {
+      drawLine(P[0], P[1], COLOR.meas); drawLine(P[0], P[2], COLOR.meas);
+      const v = toScreen(P[0]);
+      const a1 = Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x), a2 = Math.atan2(P[2].y - P[0].y, P[2].x - P[0].x);
+      let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      ctx.lineWidth = 2; ctx.strokeStyle = COLOR.meas;
+      ctx.beginPath(); ctx.arc(v.x, v.y, 34, a1, a1 + d, d < 0); ctx.stroke();
+      P.forEach((p, k) => drawPoint(p, COLOR.meas, k === 0 ? "" : ""));
+      const mid = a1 + d / 2;
+      tag(`${num}: ${(angle3(P[0], P[1], P[2]) || 0).toFixed(1)}°`, v.x + Math.cos(mid) * 46 - 10, v.y + Math.sin(mid) * 46, COLOR.meas);
+    } else {
+      drawLine(P[0], P[1], COLOR.meas); drawLine(P[2], P[3], COLOR.meas2);
+      P.forEach((p, k) => drawPoint(p, k < 2 ? COLOR.meas : COLOR.meas2));
+      const m = toScreen({ x: (P[2].x + P[3].x) / 2, y: (P[2].y + P[3].y) / 2 });
+      tag(`${num}: ${(angle4(P[0], P[1], P[2], P[3]) || 0).toFixed(1)}°`, m.x + 10, m.y - 14, COLOR.meas2);
+    }
+  }
+
+  // 指の下が見えるように，上に拡大の丸を出す
+  function drawLoupe(d) {
+    const R = 58, Z = Math.max(3, 3 * view.s) / view.s; // 画面の倍率の3倍
+    let cx = d.x, cy = d.y - 110;
+    if (cy < R + 4) cy = d.y + 110;
+    const zs = view.s * Z;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.closePath();
+    ctx.fillStyle = "#2a2a28"; ctx.fill();
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(work, cx - d.pt.x * zs, cy - d.pt.y * zs, iw * zs, ih * zs);
+    ctx.restore();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = COLOR.meas;
+    ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx - 6, cy); ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + R, cy);
+    ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy - 6); ctx.moveTo(cx, cy + 6); ctx.lineTo(cx, cy + R); ctx.stroke();
+  }
+
+  // ---------- 縞の明るさのグラフ ----------
+  let geomProf = null;
+  function drawProfile() {
+    const c = $("profCanvas");
+    if (!det || !prof) {
+      geomProf = Lab.drawPlot(c, { series: [{ pts: [], color: COLOR.meas }], xRange: [0, 1], yRange: [0, 255], xLabel: { sym: "x", unit: unit() }, yLabel: { text: "明るさ" } });
+      $("profInfo").textContent = tab === "fringe" && fringe ? "" : "写真の上に，縞をまたぐ線を1本引くと，線に沿った明るさがここに出ます。";
+      return;
+    }
+    const k = conv(prof.step);
+    const raw = Array.from(prof.prof, (v, i) => ({ x: i * k, y: v }));
+    const sm = Array.from(det.smooth, (v, i) => ({ x: i * k, y: v }));
+    const pk = det.peaks.map(i => ({ x: i * k, y: interp(det.smooth, i) }));
+    const step = Math.max(1, Math.floor(raw.length / 1500));
+    geomProf = Lab.drawPlot(c, {
+      series: [
+        { pts: raw.filter((_, i) => i % step === 0), color: "#d6d3c7", width: 1 },
+        { pts: sm.filter((_, i) => i % step === 0), color: COLOR.meas, width: 2 },
+        { pts: pk, color: COLOR.peak, mode: "dot", radius: 5.5 },
+      ],
+      xRange: [0, (prof.prof.length - 1) * k], yRange: [0, 255],
+      xLabel: { sym: "x", unit: unit(), text: "（線に沿った位置）" }, yLabel: { text: "明るさ" },
+    });
+    $("profInfo").textContent = `黒い点が見つけた${dark ? "暗い" : "明るい"}線の中心です。グラフの点をタップすると外れ，点のない山をタップすると足せます。`;
+  }
+  function interp(a, x) { const i = Math.max(0, Math.min(a.length - 2, Math.floor(x))), f = x - i; return a[i] * (1 - f) + a[i + 1] * f; }
+
+  // click にする（bouncetimer202701 と同じ）：ページをスクロールしようとして触れただけで山が外れないように（点検で直した）
+  $("profCanvas").addEventListener("click", e => {
+    if (!det || !prof || !geomProf) return;
+    const r = $("profCanvas").getBoundingClientRect();
+    const xv = geomProf.xAt(e.clientX - r.left);
+    const k = conv(prof.step);
+    togglePeak(det, xv / k);
+    refresh();
+  });
+
+  // ---------- 結果の表 ----------
+  function statHtml(label, value, u) {
+    return `<div class="stat"><div class="stat-label">${label}</div><div class="stat-value">${value}${u ? `<small>${u}</small>` : ""}</div></div>`;
+  }
+  const delBtn = (kind, i) => `<td class="del"><button type="button" data-del="${kind}" data-i="${i}" aria-label="この行を消す">×</button></td>`;
+
+  function renderResults() {
+    const u = unit();
+    const titles = { len: "長さ", ang: "角度", fringe: "縞の間隔" };
+    $("resTitle").textContent = titles[tab];
+    $("fringeGraph").hidden = tab !== "fringe";
+    let head = "", body = "", stats = "", note = "";
+    if (tab === "len") {
+      const Ls = lengths.map(s => conv(dist(s.a, s.b)));
+      head = `<tr><th>番号</th><th>長さ <span class="q">L</span> [${u}]</th><th>横（右が＋）[${u}]</th><th>縦（上が＋）[${u}]</th><th></th></tr>`;
+      body = lengths.map((s, i) => `<tr><td>${i + 1}</td><td>${fmtLen(Ls[i], 2)}</td><td>${fmtLen(conv(s.b.x - s.a.x), 2)}</td><td>${fmtLen(conv(s.a.y - s.b.y), 2)}</td>${delBtn("len", i)}</tr>`).join("");
+      const mean = Ls.length ? Ls.reduce((a, b) => a + b, 0) / Ls.length : NaN;
+      stats = statHtml("測った数", String(Ls.length), "本") + statHtml("いちばん新しい長さ", Ls.length ? fmtLen(Ls[Ls.length - 1], 2) : "—", u) + statHtml("平均", fmtLen(mean, 2), u);
+      note = (hasScale() ? "横・縦は，写真の横向き・縦向きの成分です（1点目から2点目へ）。" : "ものさしを合わせていないので，長さは写真の点の数（px）です。比を出すだけならこのままでも使えます。") +
+        "短い長さは，2本指で拡大してからタップします（点のすぐそばをタップすると，その点をつかみます）。波長は1本分より，5本分などをまとめて測って割る方がずれが小さくなります。";
+    } else if (tab === "ang") {
+      head = `<tr><th>番号</th><th>角度 <span class="q">θ</span> [°]</th><th>測り方</th><th></th></tr>`;
+      const th = angles.map(a => a.kind === "3" ? angle3(...a.pts) : angle4(...a.pts));
+      const f1 = v => Number.isFinite(v) ? v.toFixed(1) : "—";
+      body = angles.map((a, i) => `<tr><td>${i + 1}</td><td>${f1(th[i])}</td><td>${a.kind === "3" ? "頂点と2点" : "2本の線"}</td>${delBtn("ang", i)}</tr>`).join("");
+      const last = angles.length ? angles[angles.length - 1] : null;
+      const lastTwo = last && last.kind === "4";
+      stats = statHtml("測った数", String(th.length), "個") + statHtml("いちばん新しい角度", last ? f1(th[th.length - 1]) : "—", "°") +
+        (lastTwo ? statHtml("もう一方の角（180° − θ）", f1(180 - th[th.length - 1]), "°")
+          : statHtml("平均", th.length ? f1(th.reduce((a, b) => a + b, 0) / th.length) : "—", "°"));
+      note = "「頂点と2点」は，はじめに角の頂点，次に両側の線の上の点をタップします（0〜180°）。「2本の線」は，1本目の線の2点，2本目の線の2点の順にタップし，2本がなす角のうち小さい方（0〜90°）を出します。角度は縮尺が要りません。";
+    } else {
+      const fr = fringeRows();
+      head = `<tr><th>山 <span class="q">k</span></th><th>線に沿った位置 <span class="q">x</span> [${u}]</th><th>次の山までの間隔 Δ<span class="q">x</span> [${u}]</th></tr>`;
+      if (fr) {
+        body = fr.pos.map((p, i) => `<tr><td>${i + 1}</td><td>${fmtLen(p, 3)}</td><td>${i < fr.st.gaps.length ? fmtLen(fr.st.gaps[i], 3) : ""}</td></tr>`).join("");
+        stats = statHtml(`${dark ? "暗い" : "明るい"}線の数`, `${fr.st.n}<small>本（間隔 ${Math.max(0, fr.st.n - 1)} 個）</small>`, "") +
+          statHtml("間隔の平均 Δ<span class=\"q\">x</span>", fmtLen(fr.st.mean, 3), u) +
+          statHtml("間隔のばらつき（標準偏差）", fmtLen(fr.st.sd, 3), u);
+      } else {
+        stats = statHtml("線の数", "—", "") + statHtml("間隔の平均", "—", u) + statHtml("ばらつき", "—", u);
+      }
+      note = "間隔の平均は（いちばん端の山どうしの距離）÷（間隔の数）です。線は縞に直角に，縞をなるべく多くまたぐように引きます。端で切れた山は数えません。明るさが足りない・ぼけている写真では山を拾いそこねるので，グラフと写真の黒い印を見て，足りない山をグラフでタップして足します。";
+    }
+    $("tableHead").innerHTML = head;
+    $("tableBody").innerHTML = body;
+    $("stats").innerHTML = stats;
+    $("resNote").textContent = note;
+    if (tab === "fringe") drawProfile();
+  }
+
+  $("tableBody").addEventListener("click", e => {
+    const b = e.target.closest("[data-del]");
+    if (!b) return;
+    const i = +b.dataset.i;
+    if (b.dataset.del === "len") lengths.splice(i, 1);
+    else if (b.dataset.del === "ang") angles.splice(i, 1);
+    refresh();
+  });
+
+  // ---------- 案内 ----------
+  // ものさしを決めた直後だけ，何 cm にしたかを案内に出す（欄を直し忘れると長さが全部ずれるため。点検で足した）
+  function scaleNote() {
+    if (scale.pts.length !== 2 || !hasScale() || lengths.length || fringe) return "";
+    return `ものさしは ${cmValue()} cm にしました（ちがうときは上の欄を直す）。`;
+  }
+  function renderHint() {
+    let t = "";
+    if (!work) t = "写真を入れてください";
+    else if (scaleMode) t = scale.pts.length === 0 ? "ものさしの目盛りを1つタップ（例 0 cm）" : scale.pts.length === 1 ? "もう1つの目盛りをタップ（例 10 cm）。その間の長さを上の欄に入れる" : "ものさしの点を指でずらして直し，「できた」を押す";
+    else if (tab === "len") t = pending.length ? "長さの終わりの点をタップ" : scaleNote() + "測りたい長さのはじめの点をタップ";
+    else if (tab === "ang") {
+      const k = pending.length;
+      t = angKind === "3" ? ["角の頂点をタップ", "1本目の線の上の点をタップ", "2本目の線の上の点をタップ"][k]
+        : ["1本目の線の1点目をタップ", "1本目の線の2点目をタップ", "2本目の線の1点目をタップ", "2本目の線の2点目をタップ"][k];
+    } else {
+      t = fringe ? "線の両端は指でずらせます。山の足し引きは下のグラフをタップ" : pending.length ? "縞をまたいだ反対側をタップ" : scaleNote() + "縞に直角な線のはじめの点をタップ（縞をなるべく多くまたぐ）";
+    }
+    $("hint").textContent = t;
+    $("scaleBar").classList.toggle("active", scaleMode);
+    $("scaleDone").hidden = !(scaleMode && scale.pts.length === 2);
+    $("scaleButton").textContent = scaleMode ? (scale.pts.length ? "置き直す" : "合わせるのをやめる") : (scale.pts.length === 2 ? "ものさしを合わせ直す" : "ものさしを合わせる");
+    const k = cmPerPx();
+    $("scaleInfo").textContent = Number.isFinite(k) ? `1 cm ＝ 写真の ${(1 / k).toFixed(1)} 点` : scale.pts.length === 2 ? "長さ（cm）を入れてください" : "まだ決めていません（長さは px で出ます）";
+    document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    $("angOpts").hidden = tab !== "ang";
+    $("fringeOpts").hidden = tab !== "fringe";
+  }
+
+  function refresh(quick) {
+    draw();
+    if (quick && tab === "fringe") return;
+    renderHint();
+    renderResults();
+  }
+
+  // ---------- ボタン ----------
+  $("scaleButton").addEventListener("click", () => {
+    if (!work) return;
+    if (!scaleMode) { scaleMode = true; scale.pts = scale.pts.length === 2 ? scale.pts : []; }
+    else if (scale.pts.length) scale.pts = [];
+    else scaleMode = false;
+    pending = [];
+    refresh();
+  });
+  $("scaleDone").addEventListener("click", () => {
+    scaleMode = false;
+    pending = [];
+    refresh();
+  });
+  $("scaleCm").addEventListener("input", () => refresh());
+
+  document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
+    tab = b.dataset.tab; pending = []; scaleMode = false;
+    if (tab === "fringe" && fringe) computeFringe();
+    refresh();
+  }));
+  document.querySelectorAll('input[name="angKind"]').forEach(r => r.addEventListener("change", () => { angKind = r.value; pending = []; refresh(); }));
+  document.querySelectorAll('input[name="pol"]').forEach(r => r.addEventListener("change", () => { dark = r.value === "dark"; computeFringe(); refresh(); }));
+  $("fringeClear").addEventListener("click", () => { fringe = null; det = null; prof = null; pending = []; refresh(); });
+
+  $("undoButton").addEventListener("click", () => {
+    if (pending.length) pending.pop();
+    else if (scaleMode) scale.pts.pop();
+    else if (tab === "len") lengths.pop();
+    else if (tab === "ang") angles.pop();
+    else { fringe = null; det = null; prof = null; }
+    refresh();
+  });
+
+  // 向きを変えたとき（幅が変わったとき）だけ写真を全体表示に戻す
+  let lastW = 0;
+  window.addEventListener("resize", () => {
+    requestAnimationFrame(() => {
+      const w = cssSize().w;
+      if (work && Math.abs(w - lastW) > 2) fitView();
+      lastW = w;
+      refresh();
+    });
+  });
+
+  // ---------- 保存 ----------
+  const r4 = v => Number.isFinite(v) ? Math.round(v * 10000) / 10000 : null;
+  Lab.wireExport($("exportCard"), () => {
+    const u = unit();
+    const meta = { image: fileName, width: iw, height: ih, cmPerPx: hasScale() ? cmPerPx() : null, scaleCm: hasScale() ? cmValue() : null };
+    if (tab === "len") {
+      if (!lengths.length) return null;
+      const rows = lengths.map((s, i) => [i + 1, r4(conv(dist(s.a, s.b))), r4(conv(s.b.x - s.a.x)), r4(conv(s.a.y - s.b.y))]);
+      return {
+        base: "写真で測る_長さ",
+        header: ["番号", `長さ L [${u}]`, `横（右が＋） [${u}]`, `縦（上が＋） [${u}]`],
+        rows, charts: [],
+        series: [{ name: "長さ", sym: "L", sub: "", unit: u, dt: null, t: rows.map(r => r[0]), y: rows.map(r => r[1]) }],
+        x: { sym: "n", unit: "番" }, meta,
+      };
+    }
+    if (tab === "ang") {
+      if (!angles.length) return null;
+      const rows = angles.map((a, i) => [i + 1, r4(a.kind === "3" ? angle3(...a.pts) : angle4(...a.pts)), a.kind === "3" ? "頂点と2点" : "2本の線"]);
+      return {
+        base: "写真で測る_角度",
+        header: ["番号", "角度 θ [°]", "測り方"],
+        rows, charts: [],
+        series: [{ name: "角度", sym: "θ", sub: "", unit: "°", dt: null, t: rows.map(r => r[0]), y: rows.map(r => r[1]) }],
+        x: { sym: "n", unit: "番" }, meta,
+      };
+    }
+    const fr = fringeRows();
+    if (!fr || !fr.pos.length) return null;
+    const rows = fr.pos.map((p, i) => [i + 1, r4(p), i < fr.st.gaps.length ? r4(fr.st.gaps[i]) : null]);
+    return {
+      base: "写真で測る_縞",
+      header: ["山 k", `線に沿った位置 x [${u}]`, `次の山までの間隔 Δx [${u}]`],
+      rows,
+      charts: [{ title: "山の位置", x: { col: 0, sym: "k", unit: "本目" }, y: { sym: "x", unit: u }, series: [{ name: "x", col: 1, color: "#d97757" }] }],
+      series: [
+        { name: "山の位置", sym: "x", sub: "", unit: u, dt: null, t: rows.map(r => r[0]), y: rows.map(r => r[1]) },
+        { name: "次の山までの間隔", sym: "Δx", sub: "", unit: u, dt: null, t: rows.slice(0, -1).map(r => r[0]), y: rows.slice(0, -1).map(r => r[2]) },
+      ],
+      x: { sym: "k", unit: "本目" },
+      meta: { ...meta, lines: dark ? "dark" : "bright", count: fr.st.n, meanSpacing: r4(fr.st.mean), sdSpacing: r4(fr.st.sd), period_px: det.period ? r4(det.period * prof.step) : null },
+    };
+  }, "photoscale202701");
+
+  // 点検用
+  window.PhotoScale = {
+    angle3, angle4, luminance, sampleLine, detectPeaks, togglePeak, spacingStats, estimatePeriod,
+    _state: () => ({ tab, scaleMode, scale, lengths, angles, fringe, pending, det, prof, view, iw, ih }),
+    _useImageData: (data, w, h) => {
+      // 点検のときだけ：canvas なしで写真の明るさを入れる
+      iw = w; ih = h; lum = luminance(data, w, h); work = { width: w, height: h };
+      scale.pts = []; lengths.length = 0; angles.length = 0; fringe = null; pending = []; det = null; prof = null;
+      fitView(); scaleMode = tab !== "ang"; refresh();
+    },
+    _tap: (x, y) => tapAt(x, y), _toScreen: toScreen, _cmPerPx: cmPerPx,
+  };
+
+  refresh();
+})();
+</script>
+</body>
+</html>

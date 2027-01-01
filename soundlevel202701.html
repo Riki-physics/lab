@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<!-- soundlevel202701：マイクで選んだ振動数の音の強さ［dB］を 1 秒に 40 回，最長 30 秒記録し，強さ–時刻のグラフにする。山（谷）を数えて 1 秒あたりの回数（うなりなど）を出す。マイクの扱いは fft202612，グラフと保存の部品は bouncetimer202701 と同じ -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音の強さの記録</title>
+<style>
+  /* ---------- 共通デザイン（202611 版の計測ツール） ---------- */
+  :root {
+    --bg: #faf9f5;
+    --surface: #ffffff;
+    --surface-2: #f4f3ee;
+    --ink: #141413;
+    --ink-2: #3d3d3a;
+    --muted: #73726c;
+    --line: #e8e6dc;
+    --line-strong: #d6d3c7;
+    --accent: #d97757;
+    --accent-ink: #a8502f;
+    --accent-soft: #f7ebe4;
+    --ok: #3f7d4e;
+    --warn: #b4541f;
+    --radius: 14px;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", Georgia, serif;
+    --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-feature-settings: "palt";
+    line-height: 1.6;
+  }
+  .page { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+
+  .hero { margin-bottom: 22px; }
+  .eyebrow {
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    color: var(--accent-ink);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .hero h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    line-height: 1.3;
+    margin: 0 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .lede { margin: 0; color: var(--ink-2); max-width: 46em; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 1.02rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+  }
+  .card-title .step {
+    font-family: var(--serif);
+    font-size: 0.82rem;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 1px 10px;
+    font-weight: 600;
+  }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) {
+    .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn {
+    appearance: none;
+    font: inherit;
+    font-size: 0.98rem;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2b2b29; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.accent:hover:not(:disabled) { background: #c96a4b; }
+  .btn.ghost { background: transparent; }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.92rem;
+    color: var(--ink-2);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 5px 14px;
+  }
+  .status::before {
+    content: "";
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .status.live::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .status.done::before { background: var(--ok); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  .stat {
+    background: var(--surface-2);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+  .stat-value {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .stat-value small { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 4px; }
+
+  .result {
+    font-family: var(--serif);
+    font-size: clamp(1.4rem, 4vw, 2rem);
+    font-weight: 600;
+    color: var(--ink);
+    margin: 4px 0 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .result-sub { color: var(--muted); font-size: 0.92rem; }
+
+  .chart { width: 100%; height: 320px; display: block; touch-action: none; }
+  .chart-box { border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--surface); }
+  .chart-info { font-size: 0.88rem; color: var(--muted); margin-top: 8px; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+
+  .note { font-size: 0.88rem; color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+  .howto { margin: 0; padding-left: 1.3em; color: var(--ink-2); font-size: 0.94rem; line-height: 1.8; }
+
+  .q { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+  .field input[type="number"], .field input[type="text"] {
+    font: inherit;
+    padding: 9px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    width: 100%;
+  }
+  input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type="range"] { accent-color: var(--accent); }
+
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg label { display: inline-flex; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span {
+    padding: 7px 14px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer;
+  }
+  .seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
+  .seg input:disabled + span { opacity: 0.5; cursor: default; }
+
+  .table-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.data th { position: sticky; top: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 600; z-index: 1; }
+  table.data td:first-child, table.data th:first-child { text-align: center; }
+  table.data tbody tr:last-child td { border-bottom: none; }
+
+  .export .btn { font-size: 0.92rem; padding: 9px 14px; }
+  .export-msg { font-size: 0.88rem; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
+  .export-msg.ok { color: var(--ok); }
+  .export-msg.err { color: var(--warn); }
+
+  .site-foot { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 28px; }
+  .meter { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
+  .meter-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.08s linear; }
+  .err-msg { color: var(--warn); font-size: 0.92rem; margin: 10px 0 0; }
+  .check { display: inline-flex; gap: 8px; align-items: center; font-size: 0.92rem; color: var(--ink-2); }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  table.data tr.warn td { background: #fbeee6; }
+  .stat-value small { font-size: 0.5em; }
+  .field input.big-input { font-size: 1.5rem; font-weight: 700; padding: 8px 12px; font-variant-numeric: tabular-nums; }
+  .status.err::before { background: var(--warn); }
+</style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="eyebrow">マイクで記録 · 音の強さ</div>
+      <h1>音の強さの記録</h1>
+      <p class="lede">選んだ振動数の音の強さ［dB］を 1 秒に 40 回，最長 30 秒まで記録し，強さ–時刻のグラフにします。グラフの山（または谷）を自動で数え，1 秒あたりの回数（うなりの回数など）を出します。</p>
+    </header>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">つかい方</span></h2>
+      <ol class="howto">
+        <li>調べる音の振動数を入れる（音を鳴らして「いちばん強い音に合わせる」を押してもよい）</li>
+        <li>「記録する」を押し，iPad や音源を動かす（30 秒で自動で止まる）</li>
+        <li>グラフの山の印と「1 秒あたりの回数」を読む（グラフをタップすると，その時刻の強さが出る）</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">1</span>振動数を選ぶ</h2>
+      <div class="btn-row" style="gap:14px;align-items:flex-end">
+        <div class="field" style="width:12em">
+          <label for="fInput">振動数 <span class="q">f</span> [Hz]</label>
+          <input id="fInput" class="big-input" type="number" inputmode="decimal" step="any" min="50" max="10000" value="440">
+        </div>
+        <button class="btn" id="matchButton" type="button">いちばん強い音に合わせる</button>
+        <div class="stat" style="min-width:11em">
+          <div class="stat-label">いまの強さ</div>
+          <div class="stat-value" id="nowDb">—</div>
+        </div>
+      </div>
+      <div class="meter" aria-hidden="true"><div class="meter-bar" id="lvlBar"></div></div>
+      <p class="err-msg" id="errMsg" hidden></p>
+      <p class="note">「いちばん強い音に合わせる」は，いま鳴っている音（100〜5000 Hz）の中でいちばん強い振動数を入れます。はじめて押したときはマイクの許可を求められるので「許可」を押します。</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">2</span>記録する</h2>
+      <div class="btn-row">
+        <button class="btn accent" id="recButton" type="button">● 記録する</button>
+        <button class="btn" id="stopButton" type="button" disabled>■ 止める</button>
+        <button class="btn ghost" id="demoButton" type="button">見本の音で試す</button>
+        <span class="status" id="status">振動数を選んでから「記録する」を押します</span>
+      </div>
+      <p class="note">iPad の向きを変えずに，マイク（上の端）を音の方へ向けたまま動かします。2 つのスピーカーの前を歩くときは，スピーカーの並びと平行に，一定の速さで歩きます。壁に向かっておんさを振るときは，iPad をおんさの近くに置いて動かさず，おんさを壁の方へ前後に振ります。</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title"><span class="step">3</span>強さ–時刻のグラフ</h2>
+      <div class="chart-box"><canvas class="chart" id="lvlCanvas" style="height:300px"></canvas></div>
+      <p class="chart-info" id="lvlInfo">グラフをタップすると，その時刻の強さを表示します。</p>
+      <div class="btn-row" style="margin-top:8px;gap:16px;align-items:flex-end">
+        <div class="field">
+          <label>数えるもの</label>
+          <div class="seg" id="kindSeg">
+            <label><input type="radio" name="kind" value="peak" checked><span>山（強い所）</span></label>
+            <label><input type="radio" name="kind" value="trough"><span>谷（弱い所）</span></label>
+          </div>
+        </div>
+        <label class="field" style="min-width:220px;flex:1">
+          <label for="promSlider"><span id="promWord">山</span>とみなす強さの差 <span id="promVal">3</span> dB 以上</label>
+          <input id="promSlider" type="range" min="1" max="12" step="1" value="3">
+        </label>
+      </div>
+      <div class="grid-3" style="margin-top:14px">
+        <div class="stat"><div class="stat-label" id="labN">数えた山の数</div><div class="stat-value" id="statN">—</div></div>
+        <div class="stat"><div class="stat-label" id="labSpan">最初の山から最後の山まで</div><div class="stat-value" id="statSpan">—</div></div>
+        <div class="stat"><div class="stat-label">1 秒あたりの回数</div><div class="stat-value" id="statRate">—</div></div>
+      </div>
+      <p class="err-msg" id="rateWarn" hidden></p>
+      <div class="table-wrap" style="margin-top:14px">
+        <table class="data">
+          <thead><tr><th>数える</th><th id="thNo">山</th><th>時刻 <span class="q">t</span> [s]</th><th>強さ [dB]</th><th>前との間隔 [s]</th></tr></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <p class="note">オレンジの点が数えた山です。動かし始める前や止めた後など，数えたくない山は表の「数える」を外します（灰色の点になります）。1 秒あたりの回数は，（数えた数 − 1）÷（最初から最後までの時間）です。まわりの音で小さな山がたくさん付くときは「強さの差」を大きくし，山が拾えないときは小さくします。</p>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn ghost" id="refitButton" type="button" disabled>記録した音のいちばん強い振動数で計算し直す</button>
+      </div>
+    </section>
+
+    <section class="card export" id="exportCard">
+      <h2 class="card-title"><span class="step">保存</span>データを保存する</h2>
+      <div class="btn-row">
+        <button class="btn" type="button" data-export="xlsx">Excel で保存</button>
+        <button class="btn" type="button" data-export="numbers">Numbers 用に保存</button>
+        <button class="btn" type="button" data-export="csv">CSV で保存</button>
+        <button class="btn" type="button" data-export="json">JSON で保存</button>
+        <button class="btn ghost" type="button" data-export="tsv">表をコピー（TSV）</button>
+      </div>
+      <p class="note">保存する表は，時刻ごと（0.025 秒ごと）の強さと，数えた山の印です。Excel・Numbers 用は表とグラフが入ったファイル（.xlsx）です。iPad の Numbers で開くときは「Numbers 用」を使うと，グラフの軸の見出しが正しく表示されます。CSV はコンマ区切りの文字だけのファイルです。JSON は「散布図＆フィッティングツール」「繰り返し測定の比較ツール」で読み込めます。強さは，マイクが拾える最大を 0 dB とした目安で，騒音計の値とはちがいます。</p>
+      <p class="export-msg"></p>
+    </section>
+
+    <p class="site-foot">物理実験ツール · 2027年1月版</p>
+  </main>
+<script>
+// ---------- 共通部品（tapmotion202612 と同じ。JSON に横軸の記号 x を入れられるようにした）：グラフ描画と保存 ----------
+// 外部ライブラリは使わない（オフラインの iPad でも動くように）
+const Lab = (() => {
+  "use strict";
+
+  const COL = {
+    plot: "#ffffff",
+    grid: "#efede6",
+    axis: "#bfbcb0",
+    zero: "#9a978c",
+    text: "#73726c",
+    ink: "#141413",
+  };
+
+  // ---------- 数値・目盛り ----------
+
+  function niceStep(range, count) {
+    const raw = range / Math.max(1, count);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  }
+
+  function niceTicks(min, max, count) {
+    const step = niceStep(max - min, count);
+    const start = Math.floor(min / step + 1e-9) * step;
+    const end = Math.ceil(max / step - 1e-9) * step;
+    const ticks = [];
+    for (let v = start; v <= end + step * 1e-6; v += step) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+    return { ticks, step };
+  }
+
+  function decimalsFor(step) {
+    return Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+  }
+
+  function extent(values) {
+    const v = values.filter(Number.isFinite);
+    if (!v.length) return [0, 1];
+    let lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < 1e-12) { lo -= 1; hi += 1; }
+    return [lo, hi];
+  }
+
+  // ---------- グラフ ----------
+
+  // 軸の見出し：量の記号は Times New Roman の斜体，添字は小さく，単位は立体
+  function drawAxisLabel(ctx, label, x, y, rotate) {
+    if (!label) return;
+    const size = 15;
+    const parts = [];
+    if (label.sym) parts.push({ text: label.sym, font: `italic ${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.sub) parts.push({ text: label.sub, font: `italic ${Math.round(size * 0.72)}px "Times New Roman", Times, serif`, dy: size * 0.28 });
+    if (label.unit) parts.push({ text: (label.sym ? " " : "") + `[${label.unit}]`, font: `${size}px "Times New Roman", Times, serif`, dy: 0 });
+    if (label.text) parts.push({ text: label.text, font: `${size - 2}px ${getComputedStyle(document.body).fontFamily}`, dy: 0 });
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotate) ctx.rotate(-Math.PI / 2);
+    let total = 0;
+    parts.forEach(p => { ctx.font = p.font; p.w = ctx.measureText(p.text).width; total += p.w; });
+    let cx = -total / 2;
+    ctx.fillStyle = COL.ink;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    parts.forEach(p => { ctx.font = p.font; ctx.fillText(p.text, cx, p.dy); cx += p.w; });
+    ctx.restore();
+  }
+
+  // o = {
+  //   series: [{ pts: [{x, y}], color, mode: "line" | "dot" | "both", width, radius }],
+  //   xRange, yRange（省略で自動）, includeZeroY, xLabel / yLabel: { sym, sub, unit, text },
+  //   refLines: [{ y, color, dash, label }], marker: { x, y, color }
+  // }
+  // 戻り値はタップした位置から値を求めるための座標変換
+  function drawPlot(canvas, o) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth || 600, cssH = canvas.clientHeight || 300;
+    const pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const m = { l: 62, r: 14, t: 12, b: 50 };
+    const pw = Math.max(10, cssW - m.l - m.r), ph = Math.max(10, cssH - m.t - m.b);
+    const all = o.series.flatMap(s => s.pts);
+
+    let [x0, x1] = o.xRange || extent(all.map(p => p.x));
+    let [y0, y1] = o.yRange || extent(all.map(p => p.y));
+    if (!o.yRange && o.includeZeroY) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }
+    const xt = niceTicks(x0, x1, Math.max(3, Math.round(pw / 90)));
+    const yt = niceTicks(y0, y1, Math.max(3, Math.round(ph / 55)));
+    if (!o.xRange) { x0 = xt.ticks[0]; x1 = xt.ticks[xt.ticks.length - 1]; }
+    if (!o.yRange) { y0 = yt.ticks[0]; y1 = yt.ticks[yt.ticks.length - 1]; }
+
+    const X = x => m.l + (x - x0) / (x1 - x0) * pw;
+    const Y = y => m.t + ph - (y - y0) / (y1 - y0) * ph;
+
+    ctx.fillStyle = COL.plot;
+    ctx.fillRect(m.l, m.t, pw, ph);
+
+    // 目盛り線と数値
+    ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.fillStyle = COL.text;
+    ctx.lineWidth = 1;
+    const xd = decimalsFor(xt.step), yd = decimalsFor(yt.step);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    xt.ticks.forEach(v => {
+      if (v < x0 - 1e-9 || v > x1 + 1e-9) return;
+      const px = Math.round(X(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(px, m.t); ctx.lineTo(px, m.t + ph); ctx.stroke();
+      ctx.fillText(v.toFixed(xd), px, m.t + ph + 6);
+    });
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    yt.ticks.forEach(v => {
+      if (v < y0 - 1e-9 || v > y1 + 1e-9) return;
+      const py = Math.round(Y(v)) + 0.5;
+      ctx.strokeStyle = COL.grid;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.fillText(v.toFixed(yd), m.l - 8, py);
+    });
+    if (y0 < 0 && y1 > 0) {
+      const py = Math.round(Y(0)) + 0.5;
+      ctx.strokeStyle = COL.zero;
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+    }
+    ctx.strokeStyle = COL.axis;
+    ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw - 1, ph - 1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(m.l, m.t, pw, ph);
+    ctx.clip();
+
+    (o.refLines || []).forEach(r => {
+      const py = Y(r.y);
+      ctx.strokeStyle = r.color || COL.ink;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(r.dash || [6, 4]);
+      ctx.beginPath(); ctx.moveTo(m.l, py); ctx.lineTo(m.l + pw, py); ctx.stroke();
+      ctx.setLineDash([]);
+      if (r.label) {
+        ctx.fillStyle = r.color || COL.ink;
+        ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(r.label, m.l + pw - 6, py - 3);
+      }
+    });
+
+    o.series.forEach(s => {
+      const pts = s.pts.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+      if (!pts.length) return;
+      const mode = s.mode || "line";
+      if (mode === "line" || mode === "both") {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width || 2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+        ctx.stroke();
+      }
+      if (mode === "dot" || mode === "both") {
+        ctx.fillStyle = s.color;
+        const r = s.radius || 3.5;
+        pts.forEach(p => { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), r, 0, Math.PI * 2); ctx.fill(); });
+      }
+    });
+
+    if (o.marker && Number.isFinite(o.marker.x) && Number.isFinite(o.marker.y)) {
+      const mx = X(o.marker.x), my = Y(o.marker.y);
+      ctx.strokeStyle = "rgba(20,20,19,0.25)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mx, m.t); ctx.lineTo(mx, m.t + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = o.marker.color || COL.ink;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    drawAxisLabel(ctx, o.xLabel, m.l + pw / 2, cssH - 12, false);
+    drawAxisLabel(ctx, o.yLabel, 16, m.t + ph / 2, true);
+
+    return { X, Y, x0, x1, y0, y1, m, pw, ph, xAt: px => x0 + (px - m.l) / pw * (x1 - x0) };
+  }
+
+  // タップ・クリックした位置の x（グラフの値）を返す
+  function xFromEvent(canvas, geom, e) {
+    if (!geom) return null;
+    const rect = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    return geom.xAt(p.clientX - rect.left);
+  }
+
+  function nearest(pts, x) {
+    let best = null, bd = Infinity;
+    pts.forEach(p => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+
+  // ---------- 保存 ----------
+
+  function stamp() {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  // ---------- .xlsx（XML を zip にまとめたもの） ----------
+
+  let crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = Array.from({ length: 256 }, (_, n) => {
+        for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+        return n >>> 0;
+      });
+    }
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+
+  // 圧縮なし（store）の zip
+  function zipBlob(files, type) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    const d = new Date();
+    const dosDate = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    const dosTime = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+    let offset = 0;
+    files.forEach(([name, text]) => {
+      const nb = enc.encode(name), body = enc.encode(text), crc = crc32(body);
+      const header = isCentral => {
+        const v = new DataView(new ArrayBuffer(isCentral ? 46 : 30));
+        let p = 0;
+        const u16 = x => { v.setUint16(p, x, true); p += 2; };
+        const u32 = x => { v.setUint32(p, x, true); p += 4; };
+        u32(isCentral ? 0x02014b50 : 0x04034b50);
+        if (isCentral) u16(20);
+        u16(20); u16(0x800); u16(0); u16(dosTime); u16(dosDate);
+        u32(crc); u32(body.length); u32(body.length); u16(nb.length); u16(0);
+        if (isCentral) { u16(0); u16(0); u16(0); u32(0); u32(offset); }
+        return new Uint8Array(v.buffer);
+      };
+      central.push(header(true), nb);
+      parts.push(header(false), nb, body);
+      offset += 30 + nb.length + body.length;
+    });
+    const centralLen = central.reduce((s, x) => s + x.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralLen, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type });
+  }
+
+  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const colName = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+  const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+  const NS_C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+  // Numbers は軸の見出しの書体を 1 文字目にそろえてしまう（単位まで斜体になる）ので，
+  // Numbers 用では記号を数学用イタリックの文字（𝑡 など）にして，見出し全体は立体で書く
+  const mathItalic = s => [...s].map(c =>
+    c === "h" ? "ℎ"
+      : /[a-z]/.test(c) ? String.fromCodePoint(0x1D44E + c.charCodeAt(0) - 97)
+      : /[A-Z]/.test(c) ? String.fromCodePoint(0x1D434 + c.charCodeAt(0) - 65)
+      : c).join("");
+
+  function relsXml(list) {
+    return XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${NS_R}/${type}" Target="${target}"/>`).join("") +
+      "</Relationships>";
+  }
+
+  // 軸の見出し：Excel 用は記号（ラテン文字だけ）を斜体の Times New Roman，単位は立体
+  function axisTitleXml(label, rotate, forNumbers) {
+    const run = (text, italic, extra) =>
+      `<a:r><a:rPr lang="ja-JP" sz="1200" b="0" i="${italic ? 1 : 0}"${extra || ""}><a:latin typeface="Times New Roman"/></a:rPr><a:t>${xmlEsc(text)}</a:t></a:r>`;
+    const unit = label.unit ? `[${label.unit}]` : "";
+    let body;
+    if (forNumbers) {
+      body = run((label.sym ? mathItalic(label.sym) + (label.sub ? mathItalic(label.sub) : "") + (unit ? " " : "") : "") + unit + (label.text || ""), false);
+    } else {
+      body = (label.sym || "").split(/([A-Za-z]+)/).filter(Boolean).map(s => run(s, /[A-Za-z]/.test(s))).join("") +
+        (label.sub ? run(label.sub, true, ' baseline="-25000"') : "") +
+        (unit ? run((label.sym ? " " : "") + unit, false) : "") +
+        (label.text ? run(label.text, false) : "");
+    }
+    return `<c:title><c:tx><c:rich><a:bodyPr${rotate ? ' rot="-5400000" vert="horz"' : ""}/><a:p>${body}</a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  }
+
+  function numRefXml(ref, vals) {
+    return `<c:numRef><c:f>${ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vals.length}"/>` +
+      vals.map((v, i) => (typeof v === "number" && Number.isFinite(v)) ? `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>` : "").join("") +
+      "</c:numCache></c:numRef>";
+  }
+
+  // chart = { title, x: { col, sym, sub, unit }, y: { sym, sub, unit }, series: [{ name, col, color }], line }
+  function chartXml(chart, sheetName, rows, forNumbers) {
+    const n = rows.length;
+    const ref = c => `'${sheetName}'!$${colName(c)}$2:$${colName(c)}$${n + 1}`;
+    const colVals = c => rows.map(r => r[c]);
+    const xs = colVals(chart.x.col);
+    const sers = chart.series.map((s, i) => {
+      const color = s.color.replace("#", "").toUpperCase();
+      const line = chart.line
+        ? `<a:ln w="15875"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln>`
+        : `<a:ln w="12700"><a:noFill/></a:ln>`;
+      const marker = chart.line && chart.noMarker
+        ? '<c:marker><c:symbol val="none"/></c:marker>'
+        : `<c:marker><c:symbol val="circle"/><c:size val="4"/><c:spPr><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`;
+      return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xmlEsc(s.name)}</c:v></c:tx><c:spPr>${line}</c:spPr>${marker}` +
+        `<c:xVal>${numRefXml(ref(chart.x.col), xs)}</c:xVal><c:yVal>${numRefXml(ref(s.col), colVals(s.col))}</c:yVal><c:smooth val="0"/></c:ser>`;
+    }).join("");
+    const axis = (id, cross, pos, label, rotate) =>
+      `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>` +
+      `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E8E6DC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>` +
+      axisTitleXml(label, rotate, forNumbers) +
+      `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>` +
+      `<c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`;
+    const legend = chart.series.length > 1 ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : "";
+    return XML_HEAD + `<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:roundedCorners val="0"/><c:chart>` +
+      `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" sz="1400" b="1"/><a:t>${xmlEsc(chart.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` +
+      `<c:plotArea><c:layout/><c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${sers}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>` +
+      axis(1, 2, "b", chart.x, false) + axis(2, 1, "l", chart.y, true) +
+      `</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+  }
+
+  // header: 見出し，rows: 数値（空欄は null，文字列も可）の2次元配列，charts: chartXml の引数
+  function buildXlsx(header, rows, charts, forNumbers) {
+    const sheetName = "データ";
+    const strings = [], strIdx = new Map();
+    const sst = s => { if (!strIdx.has(s)) { strIdx.set(s, strings.length); strings.push(s); } return strIdx.get(s); };
+    const cell = (v, r, c) => {
+      const ref = colName(c) + (r + 1);
+      if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
+      if (typeof v === "string" && v !== "") return `<c r="${ref}" t="s"><v>${sst(v)}</v></c>`;
+      return "";
+    };
+    const sheetRows = [header, ...rows].map((row, r) =>
+      `<row r="${r + 1}">` + row.map((v, c) => cell(v, r, c)).join("") + "</row>").join("");
+
+    const W = 9, H = 20;
+    const anchors = charts.map((_, k) => {
+      const c0 = header.length + 1, r0 = 1 + k * (H + 1);
+      return `<xdr:twoCellAnchor><xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+        `<xdr:to><xdr:col>${c0 + W}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0 + H}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+        `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k + 2}" name="グラフ ${k + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+        `<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="rId${k + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+    }).join("");
+
+    const OX = "application/vnd.openxmlformats-officedocument.";
+    const files = [
+      ["[Content_Types].xml", XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        `<Override PartName="/xl/workbook.xml" ContentType="${OX}spreadsheetml.sheet.main+xml"/>` +
+        `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${OX}spreadsheetml.worksheet+xml"/>` +
+        `<Override PartName="/xl/styles.xml" ContentType="${OX}spreadsheetml.styles+xml"/>` +
+        `<Override PartName="/xl/sharedStrings.xml" ContentType="${OX}spreadsheetml.sharedStrings+xml"/>` +
+        (charts.length ? `<Override PartName="/xl/drawings/drawing1.xml" ContentType="${OX}drawing+xml"/>` : "") +
+        charts.map((_, k) => `<Override PartName="/xl/charts/chart${k + 1}.xml" ContentType="${OX}drawingml.chart+xml"/>`).join("") +
+        "</Types>"],
+      ["_rels/.rels", relsXml([["rId1", "officeDocument", "xl/workbook.xml"]])],
+      ["xl/workbook.xml", XML_HEAD + `<workbook xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", relsXml([["rId1", "worksheet", "worksheets/sheet1.xml"], ["rId2", "styles", "styles.xml"], ["rId3", "sharedStrings", "sharedStrings.xml"]])],
+      ["xl/styles.xml", XML_HEAD + `<styleSheet xmlns="${NS_MAIN}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>` +
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>'],
+      ["xl/worksheets/sheet1.xml", XML_HEAD + `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_R}"><cols><col min="1" max="${header.length}" width="15" customWidth="1"/></cols>` +
+        `<sheetData>${sheetRows}</sheetData>${charts.length ? '<drawing r:id="rId1"/>' : ""}</worksheet>`],
+      // 共有文字列は表を組み立てたあとで（ここで文字列が出そろう）
+      ["xl/sharedStrings.xml", XML_HEAD + `<sst xmlns="${NS_MAIN}" count="${strings.length}" uniqueCount="${strings.length}">` +
+        strings.map(s => `<si><t>${xmlEsc(s)}</t></si>`).join("") + "</sst>"],
+    ];
+    if (charts.length) {
+      files.push(["xl/worksheets/_rels/sheet1.xml.rels", relsXml([["rId1", "drawing", "../drawings/drawing1.xml"]])]);
+      files.push(["xl/drawings/drawing1.xml", XML_HEAD + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS_A}" xmlns:r="${NS_R}">${anchors}</xdr:wsDr>`]);
+      files.push(["xl/drawings/_rels/drawing1.xml.rels", relsXml(charts.map((_, k) => [`rId${k + 1}`, "chart", `../charts/chart${k + 1}.xml`]))]);
+      charts.forEach((ch, k) => files.push([`xl/charts/chart${k + 1}.xml`, chartXml(ch, sheetName, rows, forNumbers)]));
+    }
+    return zipBlob(files, OX + "spreadsheetml.sheet");
+  }
+
+  // ---------- 保存ボタン ----------
+  // getData() は { base, header, rows, charts, series, meta } を返す（データが無ければ null）
+  //   series: JSON 用 [{ name, sym, sub, unit, t, y, dt }]（lab の datafit・repeat でも読める形式 lab-data）
+  function wireExport(root, getData, source) {
+    const msg = root.querySelector(".export-msg");
+    const say = (text, kind) => { msg.textContent = text; msg.className = "export-msg" + (kind ? " " + kind : ""); };
+    const where = "iPad では「ファイル」App の「ダウンロード」に入ります。";
+    root.querySelectorAll("[data-export]").forEach(btn => btn.addEventListener("click", async () => {
+      const d = getData();
+      if (!d || !d.rows.length) { say("保存するデータがありません。先に測定してください。", "err"); return; }
+      const kind = btn.dataset.export;
+      try {
+        if (kind === "xlsx" || kind === "numbers") {
+          const fn = `${d.base}_${stamp()}${kind === "numbers" ? "_Numbers" : ""}.xlsx`;
+          saveBlob(buildXlsx(d.header, d.rows, d.charts, kind === "numbers"), fn);
+          say(`${fn} を保存しました（表とグラフ入り）。${where}`, "ok");
+        } else if (kind === "json") {
+          const doc = { format: "lab-data", version: 1, source, date: new Date().toISOString(), ...(d.meta ? { meta: d.meta } : {}), ...(d.x ? { x: d.x } : {}), series: d.series };
+          const fn = `${d.base}_${stamp()}.json`;
+          saveBlob(new Blob([JSON.stringify(doc)], { type: "application/json" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "csv") {
+          // CSV（コンマ区切り）。Excel で文字化けしないように先頭に BOM をつける（202612 で追加。gravity202612 と同じ）
+          const q = v => v === null || v === undefined ? "" : (typeof v === "string" && /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v));
+          const text = "\uFEFF" + (d.csvRows || [d.header, ...d.rows]).map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+          const fn = `${d.base}_${stamp()}.csv`;
+          saveBlob(new Blob([text], { type: "text/csv;charset=utf-8" }), fn);
+          say(`${fn} を保存しました。${where}`, "ok");
+        } else if (kind === "tsv") {
+          const text = (d.tsv || [d.header, ...d.rows].map(r => r.map(v => v === null || v === undefined ? "" : v).join("\t")).join("\n")) + "\n";
+          const ok = await copyText(text);
+          say(ok ? "表をコピーしました。スプレッドシートのセルに貼り付けてください。" : "コピーできませんでした。", ok ? "ok" : "err");
+        }
+      } catch (e) {
+        console.error(e);
+        say("保存できませんでした。", "err");
+      }
+    }));
+  }
+
+  return { drawPlot, xFromEvent, nearest, wireExport, buildXlsx, stamp, copyText, extent };
+})();
+
+</script>
+<script>
+// ---------- 計算の部品：選んだ振動数の強さ・いちばん強い振動数・山（谷）の数え方 ----------
+// 画面の部品を使わないので，node でそのまま確かめられる
+const Lvl = (() => {
+  "use strict";
+
+  const WIN_S = 0.05;      // 強さを出す1区切りの長さ（50 ms）。うなり 10 回/s までほぼ弱めずに追える
+  const HOP_S = 0.025;     // 区切りをずらす間隔（25 ms ＝ 1 秒に 40 回）
+  const FLOOR_DB = -140;
+
+  function hann(n) {
+    const w = new Float64Array(n);
+    for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+    return w;
+  }
+
+  // 振動数 f の成分だけを取り出す表（Hann 窓 × cos・sin）
+  //   振幅 A の正弦波（f ちょうど）なら amp = A（A = 1 のとき 0 dB。fft202612 と同じ基準）
+  function makeProbe(fs, f) {
+    const n = Math.max(16, Math.round(fs * WIN_S));
+    const hop = Math.max(1, Math.round(fs * HOP_S));
+    const w = hann(n), c = new Float64Array(n), s = new Float64Array(n);
+    let wsum = 0;
+    for (let i = 0; i < n; i++) {
+      const ph = 2 * Math.PI * f * i / fs;
+      c[i] = w[i] * Math.cos(ph); s[i] = w[i] * Math.sin(ph); wsum += w[i];
+    }
+    return { fs, f, n, hop, w, c, s, wsum };
+  }
+
+  // x[start] から n 点の区切りの振幅（直流分は引く）
+  function ampAt(x, start, p) {
+    const n = p.n;
+    let mean = 0;
+    for (let i = 0; i < n; i++) mean += x[start + i];
+    mean /= n;
+    let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { const v = x[start + i] - mean; re += v * p.c[i]; im += v * p.s[i]; }
+    return 2 * Math.sqrt(re * re + im * im) / p.wsum;
+  }
+
+  const toDb = a => Math.max(FLOOR_DB, 20 * Math.log10(a + 1e-12));
+
+  // 録音（長さ len）全体の強さ：{ t（区切りのまん中の時刻），amp，db }
+  function levels(x, fs, f, len) {
+    const L = len === undefined ? x.length : len;
+    const p = makeProbe(fs, f);
+    const m = L >= p.n ? Math.floor((L - p.n) / p.hop) + 1 : 0;
+    const t = new Float64Array(m), amp = new Float64Array(m), db = new Float64Array(m);
+    for (let k = 0; k < m; k++) {
+      const s0 = k * p.hop;
+      t[k] = (s0 + p.n / 2) / fs;
+      amp[k] = ampAt(x, s0, p);
+      db[k] = toDb(amp[k]);
+    }
+    return { t, amp, db, hop: p.hop / fs, win: p.n / fs };
+  }
+
+  // ---------- FFT（基数 2） ----------
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, ang = -2 * Math.PI / size;
+      for (let k = 0; k < half; k++) {
+        const wr = Math.cos(ang * k), wi = Math.sin(ang * k);
+        for (let s = k; s < n; s += size) {
+          const b = s + half;
+          const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+          re[b] = re[s] - tr; im[b] = im[s] - ti; re[s] += tr; im[s] += ti;
+        }
+      }
+    }
+  }
+
+  function median(arr) {
+    const s = Float64Array.from(arr).sort();
+    const m = s.length >> 1;
+    return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : NaN;
+  }
+
+  // いちばん強い振動数（fLo〜fHi）。x の [from, to) を 16384 点ずつ半分重ねて平均したスペクトルで探す
+  //   戻り値 { f, db, prom }。はっきりした山がない（まわりより 15 dB 高くない）ときは { f: null, ... }
+  function strongest(x, fs, opt) {
+    const o = Object.assign({ fLo: 100, fHi: 5000, from: 0, to: x.length, minProm: 15 }, opt || {});
+    const len = o.to - o.from;
+    let n = 16384;
+    while (n > 2048 && n > len) n >>= 1;
+    if (len < n) return { f: null, reason: "short" };
+    const w = hann(n), re = new Float64Array(n), im = new Float64Array(n);
+    const pow = new Float64Array(n / 2 + 1);
+    let segs = 0;
+    for (let s0 = o.from; s0 + n <= o.to; s0 += n >> 1) {
+      let mean = 0;
+      for (let i = 0; i < n; i++) mean += x[s0 + i];
+      mean /= n;
+      for (let i = 0; i < n; i++) { re[i] = (x[s0 + i] - mean) * w[i]; im[i] = 0; }
+      fft(re, im);
+      for (let k = 0; k <= n / 2; k++) pow[k] += re[k] * re[k] + im[k] * im[k];
+      segs++;
+    }
+    const binHz = fs / n;
+    const db = Array.from(pow, v => 10 * Math.log10(v / segs + 1e-30));
+    const k0 = Math.max(2, Math.ceil(o.fLo / binHz)), k1 = Math.min(n / 2 - 2, Math.floor(o.fHi / binHz));
+    let km = k0;
+    for (let k = k0 + 1; k <= k1; k++) if (db[k] > db[km]) km = k;
+    const floor = median(db.slice(k0, k1 + 1));
+    const a = db[km - 1], b = db[km], c = db[km + 1];
+    const den = a - 2 * b + c;
+    let delta = den < 0 ? 0.5 * (a - c) / den : 0;
+    delta = Math.max(-0.5, Math.min(0.5, delta));
+    const prom = b - floor;
+    if (prom < o.minProm) return { f: null, reason: "noise", prom };
+    return { f: (km + delta) * binHz, prom };
+  }
+
+  // ---------- 山（谷）を数える ----------
+  // amp（振幅，1次元）から山（kind = "peak"）または谷（"trough"）を探す。
+  //   1. 3 点の移動平均でならす
+  //   2. 山の「際立ち」＝山の値 − 左右の谷のうち高い方（scipy の prominence と同じ考え方）を振幅で出す
+  //   3. 際立ちが（1 − 10^(−D/20)）×（前後 ±LOCAL_S 秒の最大の振幅）以上なら山とする
+  //      → その山がまわりでいちばん高いときは「山と谷の差が D dB 以上」と同じ。
+  //        深い谷の底で雑音がつくる小さな山（振幅がまわりの山よりずっと小さい）は数えない
+  //   谷は振幅の符号を逆にして同じ計算をする（深さ D dB 以上の谷）。
+  //   時刻は 3 点を通る放物線の頂点で，区切りの間隔より細かく求める
+  const LOCAL_S = 0.5;
+  function extrema(t, amp, kind, dDb) {
+    const m = amp.length;
+    if (m < 5) return [];
+    const sm = new Float64Array(m);
+    for (let k = 0; k < m; k++) {
+      const a = amp[Math.max(0, k - 1)], b = amp[k], c = amp[Math.min(m - 1, k + 1)];
+      sm[k] = (a + b + c) / 3;
+    }
+    const sign = kind === "trough" ? -1 : 1;
+    const y = Array.from(sm, v => sign * v);
+    const dt = (t[m - 1] - t[0]) / (m - 1);
+    const half = Math.max(1, Math.round(LOCAL_S / dt));
+    const frac = 1 - Math.pow(10, -dDb / 20);
+    const out = [];
+    for (let k = 1; k < m - 1; k++) {
+      if (!(y[k] > y[k - 1] && y[k] >= y[k + 1])) continue;
+      // 平らな頂上は右端まで進めて，まん中を頂上とする
+      let kr = k;
+      while (kr + 1 < m && y[kr + 1] === y[k]) kr++;
+      if (kr === m - 1) continue;
+      if (y[kr + 1] > y[k]) continue;
+      let minL = y[k], minR = y[k];
+      for (let j = k - 1; j >= 0 && y[j] <= y[k]; j--) if (y[j] < minL) minL = y[j];
+      for (let j = kr + 1; j < m && y[j] <= y[k]; j++) if (y[j] < minR) minR = y[j];
+      const prom = y[k] - Math.max(minL, minR);
+      let loc = 0;
+      for (let j = Math.max(0, k - half); j <= Math.min(m - 1, kr + half); j++) if (sm[j] > loc) loc = sm[j];
+      if (!(prom >= frac * loc && prom > 0)) continue;
+      const kc = (k + kr) / 2;
+      let tk = t[0] + kc * dt;
+      if (kr === k) {
+        const a = y[k - 1], b = y[k], c = y[k + 1], den = a - 2 * b + c;
+        if (den < 0) tk = t[k] + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) * dt;
+      }
+      const a = sm[Math.round(kc)];
+      const promDb = sign > 0 ? 20 * Math.log10(a / Math.max(1e-12, a - prom)) : 20 * Math.log10((a + prom) / Math.max(1e-12, a));
+      out.push({ k: Math.round(kc), t: tk, promDb });
+      k = kr;
+    }
+    return out;
+  }
+
+  // 数えた山の時刻から：{ n, span（最初から最後まで），rate（1 秒あたりの回数）＝（n − 1）/ span }
+  function rateOf(times) {
+    const n = times.length;
+    if (n < 2) return { n, span: null, rate: null };
+    const span = times[n - 1] - times[0];
+    return { n, span, rate: span > 0 ? (n - 1) / span : null };
+  }
+
+  return { WIN_S, HOP_S, makeProbe, ampAt, toDb, levels, strongest, extrema, rateOf, hann, fft };
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const BLOCK = 4096;            // ScriptProcessor の1回分
+  const MAX_S = 30;              // 記録の最長
+  const RING = 32768;            // 「いちばん強い音に合わせる」で使う，直前の音の長さ（点）
+  const MATCH_N = 16384;
+  const COL_LINE = "#141413", COL_MARK = "#d97757", COL_OFF = "#bfbcb0";
+
+  const MSG_HTTPS = "https で開いた Safari（または Chrome）で使ってください。LINE などのアプリの中のブラウザではマイクが使えません。";
+  const MSG_DENIED = "マイクの使用が許可されていません。iPad の「設定」→「Safari」→「マイク」で「確認」または「許可」にしてから，ページを読み込み直してください。";
+
+  let actx = null, stream = null, srcNode = null, proc = null, rafId = 0, timerId = 0;
+  let micFs = 48000, level = 0;
+  const ring = new Float32Array(RING);
+  let ringPos = 0, ringFill = 0;
+
+  let recording = false, recBuf = null, recLen = 0, maxLen = 0, recPeak = 0;
+  let probe = null, nextS = 0, liveT = [], liveA = [], liveD = [];
+
+  let raw = null, rawFs = 48000, source = "", clipped = false, recF = 440;
+  let lv = null;                 // { t, amp, db, hop, win }
+  let marks = [];                // { k, t, db, on }
+  let geom = null, tapped = null;
+
+  function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.className = "status" + (kind ? " " + kind : ""); }
+  function showError(text) { const e = $("errMsg"); e.textContent = text; e.hidden = !text; }
+  const minus = s => String(s).replace(/^-/, "−");
+  const fmt = (v, d) => v === null || v === undefined || !Number.isFinite(v) ? "—" : minus(v.toFixed(d));
+
+  function fVal(fs) {
+    const f = parseFloat($("fInput").value);
+    const top = (fs || 48000) / 2 - 200;
+    if (!(f > 0)) return 440;
+    return Math.min(Math.max(f, 20), top);
+  }
+  function kind() { const r = document.querySelector('input[name="kind"]:checked'); return r ? r.value : "peak"; }
+  function word() { return kind() === "trough" ? "谷" : "山"; }
+  function promDb() { return parseInt($("promSlider").value, 10); }
+
+  // ---------- マイク ----------
+  function ensureCtx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const p = actx.resume();               // iPad では必ずタップの中で resume する
+    if (p && p.catch) p.catch(() => {});
+    return actx;
+  }
+  // 画面を離れて戻ったあとの iPad では，トラックが live のまま無音（muted）になることがあるので，それも使えないとみなす
+  function micAlive() { return !!(stream && proc && actx && actx.state !== "closed" && stream.getAudioTracks().some(t => t.readyState === "live" && !t.muted)); }
+
+  async function ensureMic() {
+    if (micAlive()) { await actx.resume().catch(() => {}); return true; }
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("マイクを使えません", "err"); showError(MSG_HTTPS); return false;
+    }
+    if (stream) teardownMic();             // 無音になった古いマイクは止めてから取り直す
+    const ctx = ensureCtx();
+    setStatus("マイクの許可を待っています…", "live");
+    try {
+      try {
+        // 自動で音量を変える処理（エコー除去・雑音除去・自動音量）は切る（fft202612 と同じ）
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      } catch (e) {
+        if (e && (e.name === "OverconstrainedError" || e.name === "TypeError")) stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        else throw e;
+      }
+      await ctx.resume();
+    } catch (e) {
+      setStatus("マイクを使えませんでした", "err");
+      const n = e && e.name;
+      if (n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError") showError(MSG_DENIED);
+      else if (n === "NotFoundError") showError("マイクが見つかりませんでした。マイクのある端末で開いてください。");
+      else showError("マイクを起動できませんでした。" + MSG_HTTPS);
+      return false;
+    }
+    stream.getAudioTracks().forEach(t => t.addEventListener("ended", micLost));
+    ctx.onstatechange = () => { if (recording && ctx.state !== "running") micLost(); };
+    srcNode = ctx.createMediaStreamSource(stream);
+    proc = ctx.createScriptProcessor(BLOCK, 1, 1);
+    proc.onaudioprocess = e => onAudio(e.inputBuffer.getChannelData(0));
+    srcNode.connect(proc);
+    proc.connect(ctx.destination);   // 出力は無音（つながないと動かない端末がある）
+    micFs = ctx.sampleRate;
+    ringPos = 0; ringFill = 0;
+    setStatus("マイクの準備ができました", "done");
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(meterTick);
+    return true;
+  }
+
+  function teardownMic() {
+    try { if (srcNode) srcNode.disconnect(); if (proc) proc.disconnect(); } catch (e) { /* なくてもよい */ }
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; srcNode = null; proc = null; level = 0;
+    $("lvlBar").style.width = "0";
+    $("nowDb").innerHTML = "—";
+  }
+
+  function onAudio(inp) {
+    let m = 0;
+    for (let i = 0; i < inp.length; i++) {
+      const v = inp[i], a = v < 0 ? -v : v;
+      if (a > m) m = a;
+      ring[ringPos] = v; ringPos = (ringPos + 1) % RING;
+    }
+    ringFill = Math.min(RING, ringFill + inp.length);
+    level = Math.max(m, level * 0.8);
+    if (!recording) return;
+    const take = Math.min(inp.length, maxLen - recLen);
+    recBuf.set(inp.subarray(0, take), recLen);
+    recLen += take;
+    for (let i = 0; i < take; i++) { const a = inp[i] < 0 ? -inp[i] : inp[i]; if (a > recPeak) recPeak = a; }
+    while (nextS + probe.n <= recLen) {
+      const a = Lvl.ampAt(recBuf, nextS, probe);
+      liveT.push((nextS + probe.n / 2) / micFs); liveA.push(a); liveD.push(Lvl.toDb(a));
+      nextS += probe.hop;
+    }
+    if (recLen >= maxLen) finishRec();
+  }
+
+  // 直前の n 点（古い順）
+  function lastSamples(n) {
+    const out = new Float32Array(n);
+    let p = (ringPos - n + RING) % RING;
+    for (let i = 0; i < n; i++) { out[i] = ring[p]; p = (p + 1) % RING; }
+    return out;
+  }
+
+  function meterTick() {
+    if (!stream) return;
+    rafId = requestAnimationFrame(meterTick);
+    $("lvlBar").style.width = (Math.min(1, Math.sqrt(level)) * 100).toFixed(1) + "%";
+    let d = null;
+    if (recording) { if (liveD.length) d = liveD[liveD.length - 1]; }
+    else {
+      const p = Lvl.makeProbe(micFs, fVal(micFs));
+      if (ringFill >= p.n) d = Lvl.toDb(Lvl.ampAt(lastSamples(p.n), 0, p));
+    }
+    $("nowDb").innerHTML = d === null ? "—" : `${fmt(d, 1)}<small>dB</small>`;
+    if (recording) drawGraph();
+  }
+
+  // ---------- いちばん強い音に合わせる ----------
+  function setF(f) {
+    $("fInput").value = f >= 1000 ? Math.round(f) : Math.round(f * 10) / 10;
+  }
+
+  async function matchLive() {
+    showError("");
+    if (!(await ensureMic())) return;
+    $("matchButton").disabled = true;
+    setStatus("音を聞いています…", "live");
+    const t0 = performance.now();
+    await new Promise(res => {
+      const wait = () => (ringFill >= MATCH_N || performance.now() - t0 > 2500) ? res() : setTimeout(wait, 50);
+      setTimeout(wait, 400);              // 押したときの音が入らないように少し待つ
+    });
+    $("matchButton").disabled = recording;
+    if (ringFill < MATCH_N) { setStatus("音が届きませんでした。もう一度押してください", "err"); return; }
+    const r = Lvl.strongest(lastSamples(MATCH_N), micFs, { fLo: 100, fHi: 5000 });
+    if (!r.f) { setStatus("はっきりした音が見つかりませんでした。音を鳴らしたまま押してください", "err"); return; }
+    setF(r.f);
+    setStatus(`いちばん強い音：${fmt(r.f, 1)} Hz に合わせました`, "done");
+    if (raw) recompute();
+  }
+
+  function refitRecording() {
+    if (!raw) return;
+    const r = Lvl.strongest(raw, rawFs, { fLo: 100, fHi: 5000 });
+    if (!r.f) { $("lvlInfo").textContent = "記録した音の中に，はっきりした音が見つかりませんでした。"; return; }
+    setF(r.f);
+    recompute();
+    $("lvlInfo").textContent = `記録した音でいちばん強い ${fmt(r.f, 1)} Hz で計算し直しました。`;
+  }
+
+  // ---------- 記録 ----------
+  async function startRec() {
+    if (recording) return;
+    showError("");
+    if (!(await ensureMic())) return;
+    maxLen = Math.round(MAX_S * micFs);
+    if (!recBuf || recBuf.length !== maxLen) recBuf = new Float32Array(maxLen);
+    recLen = 0; recPeak = 0;
+    recF = fVal(micFs);
+    probe = Lvl.makeProbe(micFs, recF); nextS = 0; liveT = []; liveA = []; liveD = [];
+    raw = null; lv = null; marks = []; tapped = null; source = "mic";
+    recording = true;
+    setRecUi(true);
+    renderStats();
+    const t0 = performance.now();
+    clearInterval(timerId);
+    timerId = setInterval(() => {
+      const el = (performance.now() - t0) / 1000;
+      if (el > MAX_S + 1.5) { micLost(); return; }        // 音が届かなくなった（iPad で中断されたとき）
+      setStatus(`記録中（${Math.min(MAX_S, el).toFixed(0)} 秒 / ${MAX_S} 秒）`, "live");
+    }, 200);
+    setStatus("記録中", "live");
+  }
+
+  function finishRec() {
+    if (!recording) return;
+    recording = false;
+    clearInterval(timerId);
+    setRecUi(false);
+    if (recLen < micFs * 0.3) { setStatus("記録が短すぎました。もう一度「記録する」を押してください", "err"); drawGraph(); return; }
+    raw = recBuf.slice(0, recLen); rawFs = micFs; clipped = recPeak >= 0.99;
+    recompute();
+    setStatus(`記録しました（${(recLen / micFs).toFixed(1)} 秒）`, "done");
+  }
+
+  function setRecUi(on) {
+    $("recButton").disabled = on; $("stopButton").disabled = !on; $("demoButton").disabled = on;
+    $("matchButton").disabled = on; $("fInput").disabled = on; $("refitButton").disabled = on || !raw;
+  }
+
+  function micLost() {
+    if (recording) finishRec();
+    teardownMic();
+    setStatus("マイクが止まりました", "err");
+    showError("マイクが止まりました（ほかのアプリに切りかえた・画面を閉じた・電話が来た など）。記録できた所までを表示しています。もう一度「記録する」を押してください。");
+  }
+
+  // ---------- 見本の音（440 Hz と 442 Hz を同じ強さで重ねた音。うなりは 1 秒に 2 回） ----------
+  function makeDemo() {
+    const rate = 48000, T = 12;
+    const x = new Float32Array(rate * T);
+    let seed = 12345;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 * 2 - 1; };
+    for (let i = 0; i < x.length; i++) {
+      const t = i / rate;
+      x[i] = 0.05 * Math.sin(2 * Math.PI * 440 * t) + 0.05 * Math.sin(2 * Math.PI * 442 * t + 1) + 0.0005 * rnd();
+    }
+    return { x, rate };
+  }
+
+  // ---------- 計算 ----------
+  function recompute() {
+    if (!raw) return;
+    recF = fVal(rawFs);
+    lv = Lvl.levels(raw, rawFs, recF);
+    tapped = null;
+    findMarks();
+    $("refitButton").disabled = recording || !raw;
+  }
+
+  function findMarks() {
+    marks = lv ? Lvl.extrema(lv.t, lv.amp, kind(), promDb()).map(e => ({ k: e.k, t: e.t, db: lv.db[e.k], on: true })) : [];
+    render();
+  }
+
+  function counted() { return marks.filter(m => m.on); }
+
+  function renderStats() {
+    const w = word();
+    $("labN").textContent = `数えた${w}の数`;
+    $("labSpan").textContent = `最初の${w}から最後の${w}まで`;
+    $("thNo").textContent = w;
+    $("promWord").textContent = w;
+    const on = counted();
+    const r = Lvl.rateOf(on.map(m => m.t));
+    // 数え落としの目印：1 秒に 10 回より速いゆれは区切り（0.05 秒）より細かくて数えきれず，間隔がとびとびになる
+    const warn = [];
+    if (r.rate !== null && r.rate > 9) warn.push(`1 秒に 10 回より速いゆれは，このアプリでは正しく数えられないことがあります。`);
+    if (on.length >= 4) {
+      const gaps = on.slice(1).map((m, i) => m.t - on[i].t).sort((a, b) => a - b);
+      const med = gaps[gaps.length >> 1];
+      if (gaps[gaps.length - 1] > 1.8 * med) warn.push(`${w}の間隔が，ほかのおよそ 2 倍以上になっている所があります（表の「前との間隔」）。${w}の数え落としや，「数える」の外しすぎがないか，グラフで確かめてください。`);
+    }
+    const rw = $("rateWarn");
+    rw.textContent = warn.join("");
+    rw.hidden = !warn.length;
+    $("statN").innerHTML = lv ? `${r.n}<small>個</small>` : "—";
+    $("statSpan").innerHTML = r.span !== null ? `${fmt(r.span, 2)}<small>s（${r.n - 1} 回分）</small>` : "—";
+    $("statRate").innerHTML = r.rate !== null ? `${fmt(r.rate, 2)}<small>回/s</small>` : "—";
+    let prev = null, no = 0;
+    $("tableBody").innerHTML = marks.map((m, i) => {
+      const gap = m.on && prev !== null ? m.t - prev : null;
+      if (m.on) { prev = m.t; no++; }
+      return `<tr${m.on ? "" : ' style="color:#a3a196"'}><td><input type="checkbox" data-i="${i}" ${m.on ? "checked" : ""} style="width:22px;height:22px;accent-color:#d97757" aria-label="数える"></td>` +
+        `<td>${m.on ? no : "—"}</td><td>${fmt(m.t, 3)}</td><td>${fmt(m.db, 1)}</td><td>${fmt(gap, 3)}</td></tr>`;
+    }).join("");
+  }
+
+  function render() { renderStats(); drawGraph(); }
+
+  function yRangeOf(db) {
+    let hi = -Infinity, lo = Infinity;
+    for (const v of db) { if (v > hi) hi = v; if (v < lo) lo = v; }
+    if (!Number.isFinite(hi)) return [-80, 0];
+    lo = Math.max(lo, hi - 60);
+    if (hi - lo < 20) lo = hi - 20;
+    return [Math.floor((lo - 2) / 5) * 5, Math.ceil((hi + 3) / 5) * 5];
+  }
+
+  function drawGraph() {
+    const canvas = $("lvlCanvas");
+    const live = recording;
+    const T = live ? liveT : (lv ? Array.from(lv.t) : []);
+    const D = live ? liveD : (lv ? Array.from(lv.db) : []);
+    const pts = T.map((t, i) => ({ x: t, y: D[i] }));
+    const dur = live ? Math.max(5, Math.ceil((recLen / micFs) / 5) * 5) : (raw ? raw.length / rawFs : MAX_S);
+    const series = [{ pts, color: COL_LINE, mode: "line", width: 1.5 }];
+    if (!live) {
+      series.push({ pts: marks.filter(m => !m.on).map(m => ({ x: m.t, y: m.db })), color: COL_OFF, mode: "dot", radius: 5 });
+      series.push({ pts: marks.filter(m => m.on).map(m => ({ x: m.t, y: m.db })), color: COL_MARK, mode: "dot", radius: 5 });
+    }
+    geom = Lab.drawPlot(canvas, {
+      series,
+      xRange: [0, dur],
+      yRange: yRangeOf(D),
+      xLabel: { sym: "t", unit: "s" },
+      yLabel: { text: `強さ [dB]（${fmt(live ? recF : fVal(rawFs), recF >= 1000 ? 0 : 1)} Hz）` },
+      marker: tapped ? { x: tapped.x, y: tapped.y, color: COL_MARK } : null,
+    });
+    if (!live && !tapped) {
+      const info = $("lvlInfo");
+      if (!lv) info.textContent = "グラフをタップすると，その時刻の強さを表示します。";
+      else if (source === "demo") info.textContent = "見本の音（440 Hz と 442 Hz を同じ強さで重ねた音。うなりは 1 秒に 2 回）。グラフをタップすると，その時刻の強さを表示します。";
+      else info.textContent = `記録 ${(raw.length / rawFs).toFixed(1)} 秒・${rawFs} Hz で録音。グラフをタップすると，その時刻の強さを表示します。` + (clipped ? "（音が大きすぎて振り切れた所があります。音源から少し離すか，音を小さくしてください）" : "");
+    }
+  }
+
+  $("lvlCanvas").addEventListener("click", e => {
+    if (recording || !lv || !geom) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    if (px < geom.m.l || px > geom.m.l + geom.pw) return;      // グラフの外（目盛りの数字など）
+    const t = geom.xAt(px);
+    // 印の点のすぐ近く（16 px 以内）をタップしたときだけ，その山の値を出す
+    let best = -1, bd = Infinity;
+    marks.forEach((m, i) => { const d = Math.hypot(geom.X(m.t) - px, geom.Y(m.db) - py); if (d < bd) { bd = d; best = i; } });
+    const w = word();
+    if (best >= 0 && bd <= 16) {
+      const m = marks[best];
+      const no = m.on ? counted().indexOf(m) + 1 : null;
+      tapped = { x: m.t, y: m.db };
+      $("lvlInfo").textContent = `${w}${no ? " " + no : "（数えない）"}：t = ${fmt(m.t, 3)} s，強さ ${fmt(m.db, 1)} dB`;
+    } else {
+      const k = Math.max(0, Math.min(lv.t.length - 1, Math.round((t - lv.t[0]) / lv.hop)));
+      tapped = { x: lv.t[k], y: lv.db[k] };
+      $("lvlInfo").textContent = `タップした所：t = ${fmt(lv.t[k], 3)} s，強さ ${fmt(lv.db[k], 1)} dB`;
+    }
+    drawGraph();
+  });
+
+  $("tableBody").addEventListener("change", e => {
+    const i = e.target && e.target.dataset ? parseInt(e.target.dataset.i, 10) : NaN;
+    if (!Number.isInteger(i) || !marks[i]) return;
+    marks[i].on = e.target.checked;
+    tapped = null;
+    render();
+  });
+
+  $("recButton").addEventListener("click", startRec);
+  $("stopButton").addEventListener("click", () => { if (recording) finishRec(); });
+  $("matchButton").addEventListener("click", matchLive);
+  $("refitButton").addEventListener("click", refitRecording);
+  $("demoButton").addEventListener("click", () => {
+    const d = makeDemo();
+    showError("");
+    $("fInput").value = 440;
+    raw = d.x; rawFs = d.rate; source = "demo"; clipped = false;
+    recompute();
+    setStatus("見本の音を読み込みました", "done");
+  });
+  $("fInput").addEventListener("change", () => { if (raw && !recording) recompute(); });
+  document.querySelectorAll('input[name="kind"]').forEach(r => r.addEventListener("change", () => { tapped = null; findMarks(); }));
+  $("promSlider").addEventListener("input", () => {
+    $("promVal").textContent = $("promSlider").value;
+    tapped = null;
+    findMarks();
+  });
+  // 画面を離れたら，記録中でなくてもマイクを止める（戻ったときに無音のマイクで記録しないように。マイクの表示も消える）
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    if (recording) micLost();
+    else if (stream) { teardownMic(); setStatus("画面を離れたのでマイクを止めました。「記録する」を押すとまた使えます"); }
+  });
+  window.addEventListener("resize", drawGraph);
+
+  // ---------- 保存 ----------
+  Lab.wireExport($("exportCard"), () => {
+    if (!lv || !lv.t.length) return null;
+    const w = word(), f = fVal(rawFs);
+    const on = counted(), r = Lvl.rateOf(on.map(m => m.t));
+    const label = new Map();
+    marks.forEach(m => label.set(m.k, m.on ? `${w} ${on.indexOf(m) + 1}` : `${w}（数えない）`));
+    const r3 = v => v === null || v === undefined ? null : Number(v.toFixed(3));
+    const r2 = v => v === null || v === undefined ? null : Number(v.toFixed(2));
+    const summary = [
+      ["振動数 f [Hz]", Number(f.toFixed(1))],
+      [`数えた${w}の数`, r.n],
+      [`最初の${w}から最後の${w}まで [s]`, r3(r.span)],
+      ["1秒あたりの回数 [回/s]", r.rate === null ? null : Number(r.rate.toFixed(3))],
+      [`${w}とみなす強さの差 [dB]`, promDb()],
+    ];
+    const rows = Array.from(lv.t, (t, k) => [r3(t), r2(lv.db[k]), label.get(k) || "", null, ...(summary[k] || [null, null])]);
+    return {
+      base: "音の強さ",
+      header: ["時刻 t [s]", "強さ [dB]", `${w}の印`, "", "まとめ", "値"],
+      rows,
+      charts: [
+        { title: `音の強さ（${fmt(f, f >= 1000 ? 0 : 1)} Hz）`, x: { col: 0, sym: "t", unit: "s" }, y: { text: "強さ [dB]" }, series: [{ name: "強さ", col: 1, color: COL_LINE }], line: true, noMarker: true },
+      ],
+      series: [
+        { name: `音の強さ（${fmt(f, 1)} Hz）`, sym: "L", sub: "", unit: "dB", dt: Number(lv.hop.toPrecision(6)), t: Array.from(lv.t, r3), y: Array.from(lv.db, r2) },
+        { name: `数えた${w}`, sym: "L", sub: w, unit: "dB", dt: null, t: on.map(m => r3(m.t)), y: on.map(m => r2(m.db)) },
+      ],
+      x: { sym: "t", unit: "s" },
+      meta: { f_hz: Number(f.toFixed(1)), fs: rawFs, window_s: Lvl.WIN_S, interval_s: Number(lv.hop.toPrecision(6)), kind: kind(), min_diff_db: promDb(), count: r.n, span_s: r3(r.span), rate_per_s: r.rate === null ? null : Number(r.rate.toFixed(3)), source, reference: "0 dB = マイクが拾える最大（目安）" },
+    };
+  }, "soundlevel202701");
+
+  drawGraph();
+  renderStats();
+})();
+</script>
+</body>
+</html>
